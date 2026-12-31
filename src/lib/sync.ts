@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { db, remoteWrite, setLocalChangeListener, SYNCED_TABLES, type SyncedTable } from '../db';
 import { isUsable, licenseState, localToday, type Account } from './license';
+import { signInProblem } from './signInProblem';
 import { supabase } from './supabase';
 
 /**
@@ -349,12 +350,12 @@ export async function sendSignInLink(email: string): Promise<string | null> {
     // Back to the page the link was asked from: the app, or the admin page.
     options: { emailRedirectTo: window.location.origin + window.location.pathname },
   });
-  return error ? error.message : null;
+  return error ? signInProblem(error) : null;
 }
 
 export async function verifySignInCode(email: string, code: string): Promise<string | null> {
   const { error } = await supabase!.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
-  return error ? error.message : null;
+  return error ? signInProblem(error) : null;
 }
 
 /** Signs out. Everything already on this device stays and keeps working. */

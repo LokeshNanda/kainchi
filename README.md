@@ -66,6 +66,21 @@ no access to bills, income, staff or customers.
 
 To use the app yourself, add a salon for your own email first.
 
+## Sign-in emails
+
+Owners sign in with a code sent to their email. Three one-time settings in
+Supabase, under Authentication:
+
+1. **Email sender**: Supabase's built-in sender allows only a few emails an
+   hour. Turn on custom SMTP with a service such as Resend, then raise the
+   email limit under Rate Limits.
+2. **Email template**: edit the Magic Link template so the email shows the
+   code, for example `Your Kainchi code is {{ .Token }}`.
+3. **Who may sign up**: under Hooks, enable "Before User Created", choose the
+   Postgres type and the function `hook_allow_signup`. From then on only an
+   email registered on the admin page, or made an admin, can sign in for the
+   first time. Others are told the email is not registered and no email is sent.
+
 ## Deployment
 
 Pushing to `main` runs the tests, builds, and publishes to GitHub Pages

@@ -562,6 +562,36 @@ as $$
   select public.set_admin_unchecked(p_email, true);
 $$;
 
+-- Decides who may sign in for the first time: only an email an admin has
+-- registered for a salon, or made an admin. Everyone else is turned away
+-- before an account is made or an email is sent. It takes effect once it is
+-- chosen in the Supabase dashboard: Authentication, Hooks, "Before User
+-- Created", type Postgres, function hook_allow_signup.
+create or replace function public.hook_allow_signup(event jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(coalesce(event -> 'user' ->> 'email', ''));
+begin
+  if v_email <> '' and (
+    exists (select 1 from public.licenses where lower(owner_email) = v_email)
+    or exists (select 1 from public.pending_admins where email = v_email)
+  ) then
+    return '{}'::jsonb;
+  end if;
+  -- The app turns this message into words. See src/lib/signInProblem.ts.
+  return jsonb_build_object('error', jsonb_build_object('http_code', 403, 'message', 'not_registered'));
+end;
+$$;
+
+-- Only the sign-in service may call it.
+revoke all on function public.hook_allow_signup(jsonb) from public, anon, authenticated;
+grant usage on schema public to supabase_auth_admin;
+grant execute on function public.hook_allow_signup(jsonb) to supabase_auth_admin;
+
 revoke all on function public.set_admin_unchecked(text, boolean) from public, anon, authenticated;
 revoke all on function public.bootstrap_admin(text) from public, anon, authenticated;
 revoke all on function public.my_account() from public, anon;
