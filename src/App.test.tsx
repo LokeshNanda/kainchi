@@ -535,6 +535,34 @@ describe('queue', () => {
     expect(entries.find((e) => e.name === 'Mohan')).toMatchObject({ status: 'waiting', token: 2 });
   });
 
+  it('lets a customer say what they want, shows it in the queue, and ticks it on the bill', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await screen.findByText('Who are you?', {}, { timeout: 4000 });
+    await user.click(screen.getByRole('button', { name: 'Queue' }));
+    await user.click(await screen.findByRole('button', { name: 'Add customer' }));
+    await user.type(await screen.findByLabelText('Customer name'), 'Ravi');
+    await user.click(screen.getByRole('button', { name: 'Haircut ₹100' }));
+    await user.click(screen.getByRole('button', { name: 'Shave ₹50' }));
+    await user.click(screen.getByRole('button', { name: 'Add to queue' }));
+    expect(await screen.findByTestId('queue-picked')).toHaveTextContent('Haircut, Shave');
+    expect((await db.queueEntries.toArray())[0].serviceIds).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+
+    await signIn(user);
+    await user.click(await screen.findByRole('button', { name: 'Take' }));
+    await screen.findByText('Serving');
+    // Both services arrive ticked, and staff can still change them.
+    expect(await screen.findByTestId('total')).toHaveTextContent('₹150');
+    await user.click(screen.getByRole('button', { name: 'Shave ₹50' }));
+    expect(screen.getByTestId('total')).toHaveTextContent('₹100');
+    await user.click(screen.getByRole('button', { name: 'Cash' }));
+    await screen.findByText(/Saved/i);
+    const bills = await db.bills.toArray();
+    expect(bills[0].items.map((i) => i.serviceName)).toEqual(['Haircut']);
+  });
+
   it('puts the customer back in the chair when their bill is undone', async () => {
     const user = userEvent.setup();
     render(<App />);

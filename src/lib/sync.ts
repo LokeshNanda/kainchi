@@ -26,7 +26,8 @@ const SPECS: Record<SyncedTable, TableSpec> = {
     remote: 'salons',
     fields: [
       'id', 'name', 'language', 'dayCutoffTime', 'entryMode', 'allowPriceOverride', 'defaultCommissionType',
-      'defaultCommissionValue', 'ownerPinSalt', 'ownerPinHash', 'avgServiceMinutes', 'publicSlug', 'createdAt',
+      'defaultCommissionValue', 'ownerPinSalt', 'ownerPinHash', 'avgServiceMinutes', 'publicSlug',
+      'showPricesOnLink', 'createdAt',
     ],
     stamped: false,
   },
@@ -42,7 +43,7 @@ const SPECS: Record<SyncedTable, TableSpec> = {
     remote: 'services',
     fields: [
       'id', 'salonId', 'name', 'nameHi', 'pricePaise', 'sortOrder', 'active', 'commissionTypeOverride',
-      'commissionValueOverride',
+      'commissionValueOverride', 'durationMinutes', 'learnedMinutes', 'learnedSamples',
     ],
     stamped: false,
   },
@@ -67,14 +68,17 @@ const SPECS: Record<SyncedTable, TableSpec> = {
     remote: 'queue_entries',
     fields: [
       'id', 'salonId', 'businessDate', 'token', 'name', 'phone', 'preferredStaffId', 'status', 'joinedAt',
-      'staffId', 'startedAt', 'finishedAt', 'billId',
+      'staffId', 'startedAt', 'finishedAt', 'billId', 'serviceIds',
     ],
     stamped: true,
   },
 };
 
 /** Fields the app treats as "missing" and not as null. */
-const OPTIONAL_FIELDS = new Set(['ownerPinSalt', 'ownerPinHash', 'avgServiceMinutes', 'publicSlug']);
+const OPTIONAL_FIELDS = new Set([
+  'ownerPinSalt', 'ownerPinHash', 'avgServiceMinutes', 'publicSlug', 'showPricesOnLink', 'durationMinutes',
+  'learnedMinutes', 'learnedSamples', 'serviceIds',
+]);
 
 const PAGE = 500;
 const SYNC_EVERY_MS = 30_000;
@@ -368,6 +372,8 @@ export async function signOut(): Promise<void> {
 export interface PublicQueueData {
   salon: { name: string; avgServiceMinutes: number | null };
   staff: { id: string; name: string }[];
+  /** Services a customer can pick. pricePaise is null unless the salon shows prices on the link. */
+  services: { id: string; name: string; nameHi: string; pricePaise: number | null }[];
   entries: {
     id: string;
     token: number;
@@ -378,6 +384,10 @@ export interface PublicQueueData {
     joinedAt: string;
     startedAt: string | null;
     finishedAt: string | null;
+    /** How many services the customer picked, and what is known of their length. Not which ones. */
+    serviceCount: number;
+    knownMinutes: number;
+    unmeasured: boolean;
   }[];
 }
 
@@ -393,12 +403,14 @@ export async function joinPublicQueue(input: {
   name: string;
   phone: string | null;
   preferredStaffId: string | null;
+  serviceIds?: string[];
 }): Promise<{ id: string; token: number }> {
   const { data, error } = await supabase!.rpc('public_join_queue', {
     p_slug: input.slug,
     p_name: input.name,
     p_phone: input.phone,
     p_preferred_staff_id: input.preferredStaffId,
+    p_service_ids: input.serviceIds?.length ? input.serviceIds : null,
   });
   if (error) throw new Error(error.message);
   return data as { id: string; token: number };

@@ -37,6 +37,7 @@ export default function Queue({ salon, onBack, onBoard }: Props) {
         <TopBar title={t('queue.add')} backLabel={t('common.back')} onBack={() => setAdding(false)} />
         <QueueJoin
           staff={queue.staff}
+          services={queue.pickable(true)}
           submitLabel={t('queue.join')}
           onSubmit={async (values) => {
             await joinQueue({ salon, ...values });
@@ -142,6 +143,11 @@ export default function Queue({ salon, onBack, onBoard }: Props) {
                         ? ` · ${t('queue.wants', { name: staffName(e.preferredStaffId) })}`
                         : ''}
                     </p>
+                    {queue.pickedText(e) && (
+                      <p className="truncate text-sm text-brand" data-testid="queue-picked">
+                        {queue.pickedText(e)}
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"

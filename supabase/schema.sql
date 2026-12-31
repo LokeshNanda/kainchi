@@ -110,6 +110,14 @@ create table if not exists public.queue_entries (
   updated_at timestamptz not null default now()
 );
 
+-- Columns added after the first release. New ones go here, never into the
+-- "create table" statements above, which do nothing on an existing database.
+alter table public.salons add column if not exists show_prices_on_link boolean;
+alter table public.services add column if not exists duration_minutes integer;
+alter table public.services add column if not exists learned_minutes integer;
+alter table public.services add column if not exists learned_samples integer;
+alter table public.queue_entries add column if not exists service_ids jsonb;
+
 create index if not exists staff_sync on public.staff (salon_id, updated_at);
 create index if not exists services_sync on public.services (salon_id, updated_at);
 create index if not exists bills_sync on public.bills (salon_id, updated_at);
@@ -620,6 +628,16 @@ as $$
   select ((now() at time zone 'Asia/Kolkata') - (cutoff || ':00')::interval)::date;
 $$;
 
+-- Minutes a service takes: what timed visits show once there are 5 of them,
+-- else the owner's guess, else null. Must match serviceTimes in src/lib/queue.ts.
+create or replace function public.service_minutes(p_duration integer, p_learned integer, p_samples integer)
+returns integer
+language sql
+immutable
+as $$
+  select nullif(coalesce(case when coalesce(p_samples, 0) >= 5 then p_learned end, p_duration), 0);
+$$;
+
 create or replace function public.public_queue(p_slug text)
 returns jsonb
 language sql
@@ -637,6 +655,17 @@ as $$
       from public.staff st
       where st.salon_id = s.id and st.active
     ), '[]'::jsonb),
+    -- Prices go out only when the owner has switched that on.
+    'services', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', sv.id,
+        'name', sv.name,
+        'nameHi', sv.name_hi,
+        'pricePaise', case when coalesce(s.show_prices_on_link, false) then sv.price_paise end
+      ) order by sv.sort_order)
+      from public.services sv
+      where sv.salon_id = s.id and sv.active
+    ), '[]'::jsonb),
     'entries', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', q.id,
@@ -647,9 +676,24 @@ as $$
         'staffId', q.staff_id,
         'joinedAt', q.joined_at,
         'startedAt', q.started_at,
-        'finishedAt', q.finished_at
+        'finishedAt', q.finished_at,
+        -- What the wait estimate needs, without saying which services were picked.
+        'serviceCount', picked.total,
+        'knownMinutes', picked.known_minutes,
+        'unmeasured', picked.unmeasured
       ) order by q.joined_at, q.token)
       from public.queue_entries q
+      cross join lateral (
+        select
+          count(*)::int as total,
+          coalesce(sum(public.service_minutes(sv.duration_minutes, sv.learned_minutes, sv.learned_samples)), 0)::int
+            as known_minutes,
+          coalesce(bool_or(
+            public.service_minutes(sv.duration_minutes, sv.learned_minutes, sv.learned_samples) is null
+          ), false) as unmeasured
+        from jsonb_array_elements_text(coalesce(q.service_ids, '[]'::jsonb)) as picked_id
+        left join public.services sv on sv.id::text = picked_id and sv.salon_id = s.id
+      ) picked
       where q.salon_id = s.id
         and q.business_date = public.salon_business_date(s.day_cutoff_time)
     ), '[]'::jsonb)
@@ -664,11 +708,16 @@ $$;
 
 -- Adds a customer from the public link. Tokens given here start at 501 so they
 -- can never clash with tokens a counter phone hands out while it is offline.
+-- The version before customers could pick services. Adding an argument makes
+-- a second function, so the old one has to go first.
+drop function if exists public.public_join_queue(text, text, text, uuid);
+
 create or replace function public.public_join_queue(
   p_slug text,
   p_name text,
   p_phone text default null,
-  p_preferred_staff_id uuid default null
+  p_preferred_staff_id uuid default null,
+  p_service_ids uuid[] default null
 )
 returns jsonb
 language plpgsql
@@ -682,6 +731,7 @@ declare
   v_phone text := nullif(btrim(coalesce(p_phone, '')), '');
   v_token integer;
   v_id uuid := gen_random_uuid();
+  v_services jsonb;
 begin
   select * into v_salon from public.salons where public_slug = p_slug;
   if not found or not exists (
@@ -700,6 +750,16 @@ begin
     p_preferred_staff_id := null;
   end if;
 
+  -- Keep only services this salon really offers, and no more than 10 of them.
+  select jsonb_agg(picked.id) into v_services
+  from (
+    select sv.id
+    from public.services sv
+    where sv.salon_id = v_salon.id and sv.active and sv.id = any (coalesce(p_service_ids, '{}'))
+    order by sv.sort_order
+    limit 10
+  ) picked;
+
   -- One join at a time per salon, so two customers cannot get the same token.
   perform pg_advisory_xact_lock(hashtext(v_salon.id::text));
   v_date := public.salon_business_date(v_salon.day_cutoff_time);
@@ -715,15 +775,15 @@ begin
   where salon_id = v_salon.id and business_date = v_date;
 
   insert into public.queue_entries
-    (id, salon_id, business_date, token, name, phone, preferred_staff_id, status, joined_at)
+    (id, salon_id, business_date, token, name, phone, preferred_staff_id, service_ids, status, joined_at)
   values
-    (v_id, v_salon.id, v_date, v_token, v_name, v_phone, p_preferred_staff_id, 'waiting', now());
+    (v_id, v_salon.id, v_date, v_token, v_name, v_phone, p_preferred_staff_id, v_services, 'waiting', now());
 
   return jsonb_build_object('id', v_id, 'token', v_token);
 end;
 $$;
 
 revoke all on function public.public_queue(text) from public;
-revoke all on function public.public_join_queue(text, text, text, uuid) from public;
+revoke all on function public.public_join_queue(text, text, text, uuid, uuid[]) from public;
 grant execute on function public.public_queue(text) to anon, authenticated;
-grant execute on function public.public_join_queue(text, text, text, uuid) to anon, authenticated;
+grant execute on function public.public_join_queue(text, text, text, uuid, uuid[]) to anon, authenticated;

@@ -42,6 +42,7 @@ export default function QueueBoard({ salon, onBack }: Props) {
         <TopBar title={t('queue.joinSelf')} backLabel={t('common.back')} onBack={() => setJoining(false)} />
         <QueueJoin
           staff={queue.staff}
+          services={queue.pickable(salon.showPricesOnLink ?? false)}
           submitLabel={t('queue.joinSelf')}
           onSubmit={async (values) => {
             const entry = await joinQueue({ salon, ...values });

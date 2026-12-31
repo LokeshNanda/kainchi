@@ -1,4 +1,4 @@
-import { db, type QueueEntry, type Salon } from '../db';
+import { db, type QueueEntry, type Salon, type Service } from '../db';
 import { businessDate } from './businessDate';
 
 /** Used for wait estimates until the salon sets its own figure or enough customers have been timed. */
@@ -9,6 +9,16 @@ const OVERRUN_MINUTES = 2;
 
 /** Timed customers needed before today's real pace replaces the salon's usual figure. */
 const MIN_SAMPLES = 3;
+
+/** Timed visits needed before a service's real length replaces the owner's guess. */
+export const MIN_LEARN_SAMPLES = 5;
+
+/** Only the most recent visits count, so a service that got quicker or slower is picked up. */
+const LEARN_FROM_LAST = 20;
+
+/** A visit shorter or longer than this says nothing about how long a service takes. */
+const SHORTEST_VISIT = 3;
+const LONGEST_VISIT = 180;
 
 /**
  * Tokens above this are given by the server to customers who join from the
@@ -32,6 +42,7 @@ export interface JoinInput {
   name: string;
   phone?: string | null;
   preferredStaffId?: string | null;
+  serviceIds?: string[];
   now?: Date;
 }
 
@@ -49,6 +60,7 @@ export async function joinQueue(input: JoinInput): Promise<QueueEntry> {
       name: input.name.trim(),
       phone: input.phone?.trim() || null,
       preferredStaffId: input.preferredStaffId ?? null,
+      ...(input.serviceIds?.length && { serviceIds: input.serviceIds }),
       status: 'waiting',
       joinedAt: now.toISOString(),
       staffId: null,
@@ -135,30 +147,133 @@ export function serviceMinutes(entries: QueueEntry[], usual: number): number {
     .filter((e) => e.status === 'done' && e.startedAt && e.finishedAt)
     .map((e) => (new Date(e.finishedAt!).getTime() - new Date(e.startedAt!).getTime()) / 60_000)
     // A bill entered seconds after the call, or hours later, says nothing about the pace.
-    .filter((minutes) => minutes >= 3 && minutes <= 180);
+    .filter((minutes) => minutes >= SHORTEST_VISIT && minutes <= LONGEST_VISIT);
   if (timed.length < MIN_SAMPLES) return usual;
   return Math.round(timed.reduce((sum, m) => sum + m, 0) / timed.length);
+}
+
+/**
+ * Minutes each service takes, by service id: what timed visits show once
+ * there are enough of them, else the owner's guess. A service with neither
+ * is left out.
+ */
+export function serviceTimes(
+  services: Pick<Service, 'id' | 'durationMinutes' | 'learnedMinutes' | 'learnedSamples'>[],
+): Map<string, number> {
+  const times = new Map<string, number>();
+  for (const s of services) {
+    const learned = (s.learnedSamples ?? 0) >= MIN_LEARN_SAMPLES ? s.learnedMinutes : undefined;
+    const minutes = learned ?? s.durationMinutes;
+    if (minutes) times.set(s.id, minutes);
+  }
+  return times;
+}
+
+/**
+ * Minutes one visit takes, from the services picked. `known` is the total for
+ * the picked services that have a figure. With nothing picked it is the usual
+ * time, and it never drops below the usual time while any picked service has
+ * no figure.
+ */
+export function visitMinutes(picked: number, known: number, unmeasured: boolean, usual: number): number {
+  if (picked === 0) return usual;
+  return unmeasured ? Math.max(known, usual) : known;
+}
+
+/** Minutes this customer's visit is expected to take. */
+export function minutesForEntry(entry: QueueEntry, times: Map<string, number>, usual: number): number {
+  const ids = entry.serviceIds ?? [];
+  let known = 0;
+  let unmeasured = false;
+  for (const id of ids) {
+    const minutes = times.get(id);
+    if (minutes === undefined) unmeasured = true;
+    else known += minutes;
+  }
+  return visitMinutes(ids.length, known, unmeasured, usual);
+}
+
+/** One billed visit that was for a single service, so its length is that service's length. */
+export interface TimedVisit {
+  serviceId: string;
+  minutes: number;
+  finishedAt: string;
+}
+
+/**
+ * How long each service really takes: the middle value of its most recent
+ * timed visits, so one odd visit does not move the figure. Services with too
+ * few visits are left out.
+ */
+export function learnedTimes(visits: TimedVisit[]): Map<string, { minutes: number; samples: number }> {
+  const byService = new Map<string, TimedVisit[]>();
+  for (const v of visits) {
+    if (v.minutes < SHORTEST_VISIT || v.minutes > LONGEST_VISIT) continue;
+    byService.set(v.serviceId, [...(byService.get(v.serviceId) ?? []), v]);
+  }
+  const learned = new Map<string, { minutes: number; samples: number }>();
+  for (const [serviceId, list] of byService) {
+    const recent = list.sort((a, b) => b.finishedAt.localeCompare(a.finishedAt)).slice(0, LEARN_FROM_LAST);
+    if (recent.length < MIN_LEARN_SAMPLES) continue;
+    const sorted = recent.map((v) => v.minutes).sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    learned.set(serviceId, { minutes: Math.round(median), samples: recent.length });
+  }
+  return learned;
+}
+
+/**
+ * Works out how long each service takes from the salon's own queue history
+ * and saves it on the service. A visit counts when the customer was called
+ * from the queue and then billed for exactly one service: the time between
+ * the two is that service's length.
+ */
+export async function learnServiceTimes(salonId: string): Promise<void> {
+  const done = await db.queueEntries
+    .filter((e) => e.status === 'done' && !!e.billId && !!e.startedAt && !!e.finishedAt)
+    .toArray();
+  const bills = await db.bills.bulkGet(done.map((e) => e.billId!));
+  const visits: TimedVisit[] = [];
+  done.forEach((e, i) => {
+    const bill = bills[i];
+    if (!bill || bill.status !== 'active' || bill.items.length !== 1) return;
+    visits.push({
+      serviceId: bill.items[0].serviceId,
+      minutes: (new Date(e.finishedAt!).getTime() - new Date(e.startedAt!).getTime()) / 60_000,
+      finishedAt: e.finishedAt!,
+    });
+  });
+  const learned = learnedTimes(visits);
+  const services = await db.services.where('salonId').equals(salonId).toArray();
+  for (const s of services) {
+    const next = learned.get(s.id);
+    if (!next || (next.minutes === s.learnedMinutes && next.samples === s.learnedSamples)) continue;
+    await db.services.update(s.id, { learnedMinutes: next.minutes, learnedSamples: next.samples });
+  }
 }
 
 /**
  * Estimated minutes until each waiting customer is called, by entry id.
  *
  * Each working staff member is a chair. A chair serving someone frees up when
- * the usual time has passed. Customers are seated in arrival order, on the
+ * that customer's visit time has passed. Customers are seated in arrival order, on the
  * chair of the staff member they asked for or else the one that frees first.
  */
 export function estimateWaits(
   entries: QueueEntry[],
   workingStaffIds: string[],
   now: Date,
-  minutesEach: number,
+  /** Minutes per visit: one figure for everyone, or worked out per customer. */
+  minutesEach: number | ((entry: QueueEntry) => number),
 ): Map<string, number> {
+  const minutesOf = typeof minutesEach === 'number' ? () => minutesEach : minutesEach;
   const waits = new Map<string, number>();
   const freeIn = new Map<string, number>(workingStaffIds.map((id) => [id, 0]));
   for (const e of entries) {
     if (e.status !== 'serving' || !e.staffId || !e.startedAt || !freeIn.has(e.staffId)) continue;
     const elapsed = (now.getTime() - new Date(e.startedAt).getTime()) / 60_000;
-    freeIn.set(e.staffId, Math.max(minutesEach - elapsed, OVERRUN_MINUTES));
+    freeIn.set(e.staffId, Math.max(minutesOf(e) - elapsed, OVERRUN_MINUTES));
   }
   const waiting = entries.filter((e) => e.status === 'waiting').sort(byArrival);
   for (const e of waiting) {
@@ -174,7 +289,7 @@ export function estimateWaits(
     }
     const wait = freeIn.get(chair!)!;
     waits.set(e.id, Math.round(wait));
-    freeIn.set(chair!, wait + minutesEach);
+    freeIn.set(chair!, wait + minutesOf(e));
   }
   return waits;
 }
@@ -184,7 +299,7 @@ export function waitForNewcomer(
   entries: QueueEntry[],
   workingStaffIds: string[],
   now: Date,
-  minutesEach: number,
+  minutesEach: number | ((entry: QueueEntry) => number),
 ): number {
   const phantom = {
     id: 'newcomer',

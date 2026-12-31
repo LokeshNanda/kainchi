@@ -7,7 +7,7 @@ import { localName } from '../i18n';
 import { commissionInputText, parseCommissionInput } from '../lib/commission';
 import { formatRupees, parseRupees } from '../lib/money';
 import { hashPin, isValidPin, newSalt } from '../lib/pin';
-import { DEFAULT_SERVICE_MINUTES } from '../lib/queue';
+import { DEFAULT_SERVICE_MINUTES, MIN_LEARN_SAMPLES } from '../lib/queue';
 import Online from './Online';
 import { Avatar, ErrorNote, Field, Notice, Screen, Toggle, TopBar, btnPrimary, card, chip, inputClass, segment, segmentTrack } from '../ui';
 
@@ -211,7 +211,9 @@ function ServiceForm(props: { salon: Salon; service: Service | null; nextSortOrd
       : '',
   );
   const [active, setActive] = useState(service?.active ?? true);
+  const [minutes, setMinutes] = useState(service?.durationMinutes ? String(service.durationMinutes) : '');
   const [error, setError] = useState<string | null>(null);
+  const learned = (service?.learnedSamples ?? 0) >= MIN_LEARN_SAMPLES && service?.learnedMinutes;
 
   async function save() {
     const pricePaise = parseRupees(price);
@@ -219,8 +221,13 @@ function ServiceForm(props: { salon: Salon; service: Service | null; nextSortOrd
     if (pricePaise === null) return setError(t('settings.errPrice'));
     const commissionValue = type === 'inherit' ? null : parseCommissionInput(type, value);
     if (type !== 'inherit' && commissionValue === null) return setError(t('settings.errCommission'));
+    const durationMinutes = minutes === '' ? undefined : Number(minutes);
+    if (durationMinutes !== undefined && (durationMinutes < 1 || durationMinutes > 240)) {
+      return setError(t('settings.errDuration'));
+    }
 
     const fields = {
+      durationMinutes,
       name: name.trim(),
       nameHi: nameHi.trim(),
       pricePaise,
@@ -252,6 +259,22 @@ function ServiceForm(props: { salon: Salon; service: Service | null; nextSortOrd
         </Field>
         <Field label={t('setup.price')}>
           <input className={inputClass} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+        </Field>
+        <Field
+          label={t('settings.duration')}
+          hint={
+            learned
+              ? t('settings.durationLearned', { minutes: learned, count: service?.learnedSamples })
+              : t('settings.durationHint')
+          }
+        >
+          <input
+            className={inputClass}
+            inputMode="numeric"
+            maxLength={3}
+            value={minutes}
+            onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ''))}
+          />
         </Field>
         <CommissionFields type={type} value={value} allowInherit onType={setType} onValue={setValue} />
         <Toggle label={t('settings.showOnEntry')} checked={active} onChange={setActive} />
@@ -347,6 +370,7 @@ function SalonForm({ salon }: { salon: Salon }) {
   const [cutoff, setCutoff] = useState(salon.dayCutoffTime);
   const [ownerPin, setOwnerPin] = useState('');
   const [minutes, setMinutes] = useState(String(salon.avgServiceMinutes ?? DEFAULT_SERVICE_MINUTES));
+  const [showPrices, setShowPrices] = useState(salon.showPricesOnLink ?? false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -365,6 +389,7 @@ function SalonForm({ salon }: { salon: Salon }) {
       entryMode,
       allowPriceOverride: allowOverride,
       avgServiceMinutes,
+      showPricesOnLink: showPrices,
       dayCutoffTime: /^\d{2}:\d{2}$/.test(cutoff) ? cutoff : salon.dayCutoffTime,
       ...(pinFields && { ownerPinSalt: pinFields.pinSalt, ownerPinHash: pinFields.pinHash }),
     });
@@ -412,6 +437,7 @@ function SalonForm({ salon }: { salon: Salon }) {
           onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ''))}
         />
       </Field>
+      <Toggle label={t('settings.showPrices')} checked={showPrices} onChange={setShowPrices} />
       <Field label={t('settings.newOwnerPin')}>
         <input
           className={inputClass}

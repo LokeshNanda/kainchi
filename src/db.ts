@@ -38,6 +38,8 @@ export interface Salon extends SyncMeta {
   avgServiceMinutes?: number;
   /** The hard-to-guess part of the customer link, /q/<slug>. Set once the owner signs in. */
   publicSlug?: string;
+  /** Show prices beside services on the customer link. Off unless the owner turns it on. */
+  showPricesOnLink?: boolean;
   createdAt: string;
 }
 
@@ -65,6 +67,12 @@ export interface Service extends SyncMeta {
   active: boolean;
   commissionTypeOverride: CommissionType | null;
   commissionValueOverride: number | null;
+  /** The owner's guess at how long this service takes, for queue wait estimates. */
+  durationMinutes?: number;
+  /** How long it has really taken, worked out from timed visits. See learnedTimes in lib/queue. */
+  learnedMinutes?: number;
+  /** How many timed visits learnedMinutes rests on. */
+  learnedSamples?: number;
 }
 
 /** A service line on a bill. Name, price and commission rule are copied at save time. */
@@ -130,6 +138,8 @@ export interface QueueEntry extends SyncMeta {
   phone: string | null;
   /** The staff member the customer asked for, or null for anyone. */
   preferredStaffId: string | null;
+  /** Services the customer said they want. A hint for the wait estimate and the bill, not an order. */
+  serviceIds?: string[];
   status: QueueStatus;
   joinedAt: string;
   /** Who is serving, set when the customer is called. */

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
 import { Banknote, Check, ListChecks, Pencil, Phone, QrCode, X } from 'lucide-react';
@@ -8,7 +8,7 @@ import { createBill } from '../lib/bills';
 import { businessDate } from '../lib/businessDate';
 import { isDayClosed } from '../lib/dayClose';
 import { formatRupees, parseRupees } from '../lib/money';
-import { finishServing, queueFor, startServing } from '../lib/queue';
+import { finishServing, learnServiceTimes, queueFor, startServing } from '../lib/queue';
 import { Avatar, BackButton, Notice, inputClass } from '../ui';
 
 interface Props {
@@ -53,6 +53,14 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
     ? undefined
     : queue?.find((e) => e.status === 'waiting' && (e.preferredStaffId === null || e.preferredStaffId === staff.id));
 
+  // A customer who said what they want arrives with those services already ticked.
+  const servingId = serving?.id;
+  useEffect(() => {
+    const wanted = serving?.serviceIds ?? [];
+    if (wanted.length > 0) setSelected((list) => (list.length === 0 ? wanted : list));
+    // Only when a different customer sits down, not on every queue change.
+  }, [servingId]);
+
   function toggle(id: string) {
     setSelected((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
     // A changed selection makes any typed amount stale.
@@ -71,7 +79,11 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
         overrideTotalPaise: overridePaise,
         customerPhone: phone ?? linked?.phone,
       });
-      if (linked) await finishServing(linked.id, bill.id);
+      if (linked) {
+        await finishServing(linked.id, bill.id);
+        // Each timed visit sharpens how long the app thinks a service takes.
+        void learnServiceTimes(salon.id).catch(() => undefined);
+      }
       onSaved(bill);
     } finally {
       setSaving(false);

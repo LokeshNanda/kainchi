@@ -17,7 +17,26 @@ Last updated 2026-12-31. Everything below runs on one device with no backend.
 | 7. Hindi, device enrolment, polish | Hindi is drafted and needs a native read. A second phone is added by signing in on it from the setup screen, which brings the salon down. There is no per-device enrol or revoke yet. |
 | 8. Pilot | Not started |
 
-### Admin and licences
+### Services in the queue
+
+A customer joining the queue can say which services they want. It is optional
+and is only a hint: the bill is whatever staff enter. It does three things.
+
+- Wait estimates count each customer for the time their services take, not a
+  flat average. A customer who picked nothing counts for the usual time.
+- Staff see the picked services in the queue.
+- When staff take that customer, the bill opens with those services ticked.
+
+Each service can have an owner-entered "minutes it takes". The app also times
+real visits: when a customer is called from the queue and billed for exactly
+one service, the time between is a sample for that service. After 5 samples
+the middle value of the last 20 replaces the owner's figure. Visits under 3
+minutes or over 3 hours are ignored, as are bills with several services.
+
+Prices show on the customer link only if the owner turns that on in Settings.
+The link never shows which services another customer picked.
+
+## Admin and licences
 
 Built after Phase 2. Whoever runs Kainchi registers each salon at `/admin`
 (owner email, plan, end date), can put it on hold, and can make other people

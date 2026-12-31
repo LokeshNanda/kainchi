@@ -1,8 +1,18 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type QueueEntry, type Salon, type Staff } from '../db';
+import { db, type QueueEntry, type Salon, type Service, type Staff } from '../db';
+import { localName } from '../i18n';
 import { businessDate } from '../lib/businessDate';
-import { DEFAULT_SERVICE_MINUTES, estimateWaits, queueFor, serviceMinutes, waitForNewcomer } from '../lib/queue';
+import {
+  DEFAULT_SERVICE_MINUTES,
+  estimateWaits,
+  minutesForEntry,
+  queueFor,
+  serviceMinutes,
+  serviceTimes,
+  waitForNewcomer,
+} from '../lib/queue';
+import type { PickableService } from './QueueJoin';
 
 export interface LiveQueue {
   /** False until the first read from the database has finished. */
@@ -16,6 +26,10 @@ export interface LiveQueue {
   /** Estimated minutes for someone joining now. */
   newcomerWait: number;
   now: Date;
+  /** Services a joining customer can pick, with or without prices. */
+  pickable: (withPrices: boolean) => PickableService[];
+  /** The services a customer picked, as text. Empty when they picked none. */
+  pickedText: (entry: QueueEntry) => string;
 }
 
 /** Today's queue with wait estimates, kept current as entries change and time passes. */
@@ -34,17 +48,36 @@ export function useQueue(salon: Salon): LiveQueue {
     [salon.id],
   );
 
+  const services = useLiveQuery(
+    () => db.services.where('salonId').equals(salon.id).sortBy('sortOrder'),
+    [salon.id],
+  );
+
   const all = entries ?? [];
+  const offered: Service[] = services ?? [];
+  const times = serviceTimes(offered);
   const working = staff ?? [];
   const ids = working.map((s) => s.id);
-  const each = serviceMinutes(all, salon.avgServiceMinutes ?? DEFAULT_SERVICE_MINUTES);
+  // Customers who picked services count for those services' time, the rest for the usual time.
+  const usual = serviceMinutes(all, salon.avgServiceMinutes ?? DEFAULT_SERVICE_MINUTES);
+  const each = (entry: QueueEntry) => minutesForEntry(entry, times, usual);
   return {
-    loaded: entries !== undefined && staff !== undefined,
+    loaded: entries !== undefined && staff !== undefined && services !== undefined,
     staff: working,
     waiting: all.filter((e) => e.status === 'waiting'),
     serving: all.filter((e) => e.status === 'serving'),
     waits: estimateWaits(all, ids, now, each),
     newcomerWait: waitForNewcomer(all, ids, now, each),
     now,
+    pickable: (withPrices) =>
+      offered
+        .filter((s) => s.active)
+        .map((s) => ({ id: s.id, label: localName(s), pricePaise: withPrices ? s.pricePaise : null })),
+    pickedText: (entry) =>
+      (entry.serviceIds ?? [])
+        .map((id) => offered.find((s) => s.id === id))
+        .filter((s): s is Service => !!s)
+        .map((s) => localName(s))
+        .join(', '),
   };
 }

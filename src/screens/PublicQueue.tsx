@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Languages, RefreshCw, UserPlus } from 'lucide-react';
 import type { QueueEntry } from '../db';
-import { currentLang, setLang } from '../i18n';
-import { DEFAULT_SERVICE_MINUTES, estimateWaits, roundWait, serviceMinutes } from '../lib/queue';
+import { currentLang, localName, setLang } from '../i18n';
+import { DEFAULT_SERVICE_MINUTES, estimateWaits, roundWait, serviceMinutes, visitMinutes } from '../lib/queue';
 import { fetchPublicQueue, joinPublicQueue, type PublicQueueData } from '../lib/sync';
 import { supabase } from '../lib/supabase';
 import { Avatar, BrandMark, Screen, TopBar } from '../ui';
@@ -107,11 +107,17 @@ export default function PublicQueue({ slug }: { slug: string }) {
 
   // The server sends the same fields the device keeps, so the same estimate runs here.
   const entries = data.entries as unknown as QueueEntry[];
+  const usual = serviceMinutes(entries, data.salon.avgServiceMinutes ?? DEFAULT_SERVICE_MINUTES);
+  // The server says how long each customer's picked services take, not which services they are.
+  const timing = new Map(data.entries.map((e) => [e.id, e]));
   const waits = estimateWaits(
     entries,
     data.staff.map((s) => s.id),
     now,
-    serviceMinutes(entries, data.salon.avgServiceMinutes ?? DEFAULT_SERVICE_MINUTES),
+    (entry) => {
+      const e = timing.get(entry.id);
+      return e ? visitMinutes(e.serviceCount ?? 0, e.knownMinutes ?? 0, e.unmeasured ?? false, usual) : usual;
+    },
   );
   const waiting = entries.filter((e) => e.status === 'waiting');
   const serving = entries.filter((e) => e.status === 'serving');
@@ -126,6 +132,7 @@ export default function PublicQueue({ slug }: { slug: string }) {
         <TopBar title={t('queue.joinSelf')} backLabel={t('common.back')} onBack={() => setJoining(false)} />
         <QueueJoin
           staff={data.staff}
+          services={(data.services ?? []).map((s) => ({ id: s.id, label: localName(s), pricePaise: s.pricePaise }))}
           submitLabel={t('queue.joinSelf')}
           onSubmit={async (values) => {
             let joined: { id: string; token: number };
