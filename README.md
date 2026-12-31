@@ -13,7 +13,7 @@ those entries the owner gets the day's closing, income reports and each staff
 member's commission, with no late-night arithmetic. Customers see a live queue
 with honest wait times and can join it from their own phone.
 
-Live app: https://lokeshnanda.github.io/kainchi/ (a salon has to be registered
+Live app: https://lokeshnanda.com/kainchi/ (a salon has to be registered
 by an admin before its owner can sign in, see [Admin page](#admin-page)).
 
 ## Screenshots
