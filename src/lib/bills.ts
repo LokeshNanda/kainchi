@@ -2,6 +2,7 @@ import { db, getDeviceId, type Bill, type PaymentMode, type Salon, type Service,
 import { businessDate } from './businessDate';
 import { buildItems, scaleToTotal, sumCommission, sumPrice } from './commission';
 import { isDayClosed } from './dayClose';
+import { reopenForBill } from './queue';
 
 /** Thrown when an entry is added to, or changed on, a day the owner has closed. */
 export class DayClosedError extends Error {
@@ -78,7 +79,7 @@ export function canUndo(bill: Bill, staffId: string, now: Date = new Date()): bo
  * cancelled, never deleted. Returns false if it can no longer be undone.
  */
 export async function undoBill(billId: string, staffId: string, now: Date = new Date()): Promise<boolean> {
-  return db.transaction('rw', db.bills, db.dayCloses, async () => {
+  const undone = await db.transaction('rw', db.bills, db.dayCloses, async () => {
     const bill = await db.bills.get(billId);
     if (!bill || !canUndo(bill, staffId, now)) return false;
     if (await isDayClosed(bill.businessDate)) return false;
@@ -91,6 +92,9 @@ export async function undoBill(billId: string, staffId: string, now: Date = new 
     });
     return true;
   });
+  // The customer this bill was for is being served again, not finished.
+  if (undone) await reopenForBill(billId);
+  return undone;
 }
 
 /** Recorded as cancelledBy when the owner cancels or corrects an entry. */

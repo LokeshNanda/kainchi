@@ -7,6 +7,7 @@ import { localName } from '../i18n';
 import { commissionInputText, parseCommissionInput } from '../lib/commission';
 import { formatRupees, parseRupees } from '../lib/money';
 import { hashPin, isValidPin, newSalt } from '../lib/pin';
+import { DEFAULT_SERVICE_MINUTES } from '../lib/queue';
 import { Avatar, ErrorNote, Field, Notice, Screen, Toggle, TopBar, btnPrimary, card, chip, inputClass, segment, segmentTrack } from '../ui';
 
 interface Props {
@@ -343,6 +344,7 @@ function SalonForm({ salon }: { salon: Salon }) {
   const [allowOverride, setAllowOverride] = useState(salon.allowPriceOverride);
   const [cutoff, setCutoff] = useState(salon.dayCutoffTime);
   const [ownerPin, setOwnerPin] = useState('');
+  const [minutes, setMinutes] = useState(String(salon.avgServiceMinutes ?? DEFAULT_SERVICE_MINUTES));
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -350,12 +352,17 @@ function SalonForm({ salon }: { salon: Salon }) {
     setSaved(false);
     if (!name.trim()) return setError(t('setup.errSalonName'));
     if (ownerPin !== '' && !isValidPin(ownerPin)) return setError(t('setup.errOwnerPin'));
+    const avgServiceMinutes = Number(minutes);
+    if (!/^\d+$/.test(minutes.trim()) || avgServiceMinutes < 1 || avgServiceMinutes > 180) {
+      return setError(t('settings.errServiceMinutes'));
+    }
     setError(null);
     const pinFields = ownerPin === '' ? null : await newPinFields(ownerPin);
     await db.salon.update(salon.id, {
       name: name.trim(),
       entryMode,
       allowPriceOverride: allowOverride,
+      avgServiceMinutes,
       dayCutoffTime: /^\d{2}:\d{2}$/.test(cutoff) ? cutoff : salon.dayCutoffTime,
       ...(pinFields && { ownerPinSalt: pinFields.pinSalt, ownerPinHash: pinFields.pinHash }),
     });
@@ -393,6 +400,15 @@ function SalonForm({ salon }: { salon: Salon }) {
       <Toggle label={t('setup.allowOverride')} checked={allowOverride} onChange={setAllowOverride} />
       <Field label={t('settings.cutoff')}>
         <input className={inputClass} type="time" value={cutoff} onChange={(e) => setCutoff(e.target.value)} />
+      </Field>
+      <Field label={t('settings.serviceMinutes')}>
+        <input
+          className={inputClass}
+          inputMode="numeric"
+          maxLength={3}
+          value={minutes}
+          onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ''))}
+        />
       </Field>
       <Field label={t('settings.newOwnerPin')}>
         <input

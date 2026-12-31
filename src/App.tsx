@@ -16,6 +16,8 @@ import CloseDay from './screens/CloseDay';
 import Settings from './screens/Settings';
 import PickStaff from './screens/PickStaff';
 import Reports from './screens/Reports';
+import Queue from './screens/Queue';
+import QueueBoard from './screens/QueueBoard';
 
 type View =
   | { name: 'tiles' }
@@ -30,7 +32,10 @@ type View =
   | { name: 'settings' }
   | { name: 'reports' }
   | { name: 'ownerPick' }
-  | { name: 'ownerEntry'; staff: Staff };
+  | { name: 'ownerEntry'; staff: Staff }
+  // The queue opens from the counter and from the owner's Today, and goes back to where it came from.
+  | { name: 'queue'; from: 'tiles' | 'owner' }
+  | { name: 'board'; from: 'tiles' | 'owner' };
 
 /** Checks the owner PIN. A salon set up before owner PINs existed has none, so the first entry sets it. */
 async function verifyOwnerPin(salon: Salon, pin: string): Promise<boolean> {
@@ -64,6 +69,7 @@ export default function App() {
           salon={salon}
           onPick={(staff) => setView({ name: 'pin', staff })}
           onOwner={() => setView({ name: 'ownerPin' })}
+          onQueue={() => setView({ name: 'queue', from: 'tiles' })}
         />
       );
     case 'pin':
@@ -128,6 +134,7 @@ export default function App() {
           onCloseDay={() => setView({ name: 'close', date: view.date })}
           onSettings={() => setView({ name: 'settings' })}
           onReports={() => setView({ name: 'reports' })}
+          onQueue={() => setView({ name: 'queue', from: 'owner' })}
           onExit={() => setView({ name: 'tiles' })}
         />
       );
@@ -149,6 +156,16 @@ export default function App() {
           onBack={() => setView({ name: 'owner', date: today() })}
         />
       );
+    case 'queue':
+      return (
+        <Queue
+          salon={salon}
+          onBack={() => setView(view.from === 'owner' ? { name: 'owner', date: today() } : { name: 'tiles' })}
+          onBoard={() => setView({ name: 'board', from: view.from })}
+        />
+      );
+    case 'board':
+      return <QueueBoard salon={salon} onBack={() => setView({ name: 'queue', from: view.from })} />;
     case 'ownerEntry':
       // The owner enters a bill on a staff member's behalf and lands back on Today.
       return (

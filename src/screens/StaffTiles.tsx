@@ -1,21 +1,29 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
-import { Languages, LockKeyhole } from 'lucide-react';
+import { ChevronRight, Languages, LockKeyhole, Users } from 'lucide-react';
 import { db, type Salon, type Staff } from '../db';
 import { currentLang, setLang } from '../i18n';
+import { businessDate } from '../lib/businessDate';
+import { queueFor } from '../lib/queue';
 import { Avatar, BrandMark, Screen, card } from '../ui';
 
 interface Props {
   salon: Salon;
   onPick: (staff: Staff) => void;
   onOwner: () => void;
+  onQueue: () => void;
 }
 
-export default function StaffTiles({ salon, onPick, onOwner }: Props) {
+export default function StaffTiles({ salon, onPick, onOwner, onQueue }: Props) {
   const { t } = useTranslation();
   const staff = useLiveQuery(
     async () => (await db.staff.where('salonId').equals(salon.id).sortBy('sortOrder')).filter((s) => s.active),
     [salon.id],
+  );
+  const today = businessDate(new Date(), salon.dayCutoffTime);
+  const waiting = useLiveQuery(
+    async () => (await queueFor(today)).filter((e) => e.status === 'waiting').length,
+    [today],
   );
   const lang = currentLang();
   const dateLabel = new Date().toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', {
@@ -56,6 +64,26 @@ export default function StaffTiles({ salon, onPick, onOwner }: Props) {
           </button>
         ))}
       </div>
+
+      <button
+        type="button"
+        className={`${card} mt-4 flex w-full items-center gap-3 p-4 text-left transition duration-150 active:scale-[0.98] active:bg-brand-soft`}
+        onClick={onQueue}
+      >
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"
+        >
+          <Users className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1 font-semibold">{t('queue.title')}</span>
+        {waiting !== undefined && waiting > 0 && (
+          <span className="rounded-full bg-brass-soft px-2.5 py-1 text-xs font-semibold text-brass">
+            {t('queue.waiting', { count: waiting })}
+          </span>
+        )}
+        <ChevronRight aria-hidden="true" className="h-5 w-5 text-faint" />
+      </button>
 
       <div className="mt-auto flex justify-center pt-10">
         <button

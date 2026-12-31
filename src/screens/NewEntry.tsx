@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
-import { Banknote, Check, ListChecks, Pencil, Phone, QrCode } from 'lucide-react';
+import { Banknote, Check, ListChecks, Pencil, Phone, QrCode, X } from 'lucide-react';
 import { db, type Bill, type PaymentMode, type Salon, type Staff } from '../db';
 import { localName } from '../i18n';
 import { createBill } from '../lib/bills';
 import { businessDate } from '../lib/businessDate';
 import { isDayClosed } from '../lib/dayClose';
 import { formatRupees, parseRupees } from '../lib/money';
+import { finishServing, queueFor, startServing } from '../lib/queue';
 import { Avatar, BackButton, Notice, inputClass } from '../ui';
 
 interface Props {
@@ -42,6 +43,16 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
   const dayClosed = useLiveQuery(() => isDayClosed(today), [today]) ?? false;
   const canPay = chosen.length > 0 && !overrideInvalid && !saving && !dayClosed;
 
+  // The queue customer this bill is for: whoever this staff member is serving.
+  const queue = useLiveQuery(() => queueFor(today), [today]);
+  const [unlinked, setUnlinked] = useState(false);
+  const serving = queue?.find((e) => e.status === 'serving' && e.staffId === staff.id);
+  const linked = serving && !unlinked ? serving : undefined;
+  // If they are serving no one, the next customer who would accept them can be taken here.
+  const nextUp = serving
+    ? undefined
+    : queue?.find((e) => e.status === 'waiting' && (e.preferredStaffId === null || e.preferredStaffId === staff.id));
+
   function toggle(id: string) {
     setSelected((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
     // A changed selection makes any typed amount stale.
@@ -58,8 +69,9 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
         services: chosen,
         paymentMode,
         overrideTotalPaise: overridePaise,
-        customerPhone: phone,
+        customerPhone: phone ?? linked?.phone,
       });
+      if (linked) await finishServing(linked.id, bill.id);
       onSaved(bill);
     } finally {
       setSaving(false);
@@ -87,6 +99,41 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
       </header>
 
       <main className="flex-1 overflow-y-auto px-5 pb-5">
+        {linked && (
+          <div className="mb-3 flex items-center gap-3 rounded-2xl bg-brass-soft py-2 pl-4 pr-2">
+            <p className="min-w-0 flex-1 truncate text-sm">
+              <span className="text-brass">{t('queue.serving')}</span>{' '}
+              <span className="font-semibold">
+                #{linked.token} {linked.name}
+              </span>
+            </p>
+            <button
+              type="button"
+              aria-label={t('queue.unlink', { name: linked.name })}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-brass transition active:bg-brass/15"
+              onClick={() => setUnlinked(true)}
+            >
+              <X aria-hidden="true" className="h-5 w-5" />
+            </button>
+          </div>
+        )}
+        {nextUp && (
+          <div className="mb-3 flex items-center gap-3 rounded-2xl bg-surface py-2 pl-4 pr-2 ring-1 ring-line">
+            <p className="min-w-0 flex-1 truncate text-sm">
+              <span className="text-muted">{t('queue.nextUp')}</span>{' '}
+              <span className="font-semibold">
+                #{nextUp.token} {nextUp.name}
+              </span>
+            </p>
+            <button
+              type="button"
+              className="flex min-h-11 shrink-0 items-center rounded-full bg-brand px-4 text-sm font-semibold text-white transition active:bg-brand-deep"
+              onClick={() => void startServing(nextUp.id, staff.id)}
+            >
+              {t('queue.take')}
+            </button>
+          </div>
+        )}
         <p className="mb-3 px-1 text-muted">{t('entry.pick')}</p>
         <div className="grid grid-cols-2 gap-3">
           {services?.map((s) => {

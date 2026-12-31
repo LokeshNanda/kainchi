@@ -1,0 +1,206 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Clock, MonitorSmartphone, Trash2, Undo2, UserPlus, Users } from 'lucide-react';
+import type { Salon } from '../db';
+import { backToWaiting, markLeft, roundWait, startServing } from '../lib/queue';
+import { Avatar, EmptyState, Screen, SectionTitle, TopBar, btnPrimary, card } from '../ui';
+import QueueJoin from './QueueJoin';
+import { useQueue } from './useQueue';
+
+interface Props {
+  salon: Salon;
+  onBack: () => void;
+  /** Opens the screen meant to face customers. */
+  onBoard: () => void;
+}
+
+const pill = 'flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition active:scale-[0.97]';
+
+export function waitLabel(t: (key: string, options?: Record<string, unknown>) => string, minutes: number): string {
+  return minutes <= 0 ? t('queue.next') : t('queue.aboutMin', { count: roundWait(minutes) });
+}
+
+/** The counter's view of the queue: add walk-ins, call the next one, tidy up. */
+export default function Queue({ salon, onBack, onBoard }: Props) {
+  const { t } = useTranslation();
+  const queue = useQueue(salon);
+  const [adding, setAdding] = useState(false);
+  // The waiting customer whose "who is taking them" choices are open.
+  const [calling, setCalling] = useState<string | null>(null);
+
+  const staffName = (id: string | null) => queue.staff.find((s) => s.id === id)?.name ?? '';
+  const busy = new Set(queue.serving.map((e) => e.staffId));
+
+  if (adding) {
+    return (
+      <Screen>
+        <TopBar title={t('queue.add')} backLabel={t('common.back')} onBack={() => setAdding(false)} />
+        <QueueJoin salon={salon} staff={queue.staff} submitLabel={t('queue.join')} onJoined={() => setAdding(false)} />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <TopBar
+        title={t('queue.title')}
+        backLabel={t('common.back')}
+        onBack={onBack}
+        right={
+          <button
+            type="button"
+            className={`${pill} bg-surface shadow-card ring-1 ring-ink/5`}
+            onClick={onBoard}
+          >
+            <MonitorSmartphone aria-hidden="true" className="h-4 w-4 text-brand" />
+            {t('queue.board')}
+          </button>
+        }
+      />
+
+      <dl className="mb-6 grid grid-cols-2 gap-3">
+        <div className={`${card} p-4`}>
+          <dt className="flex items-center gap-1.5 text-sm text-muted">
+            <Users aria-hidden="true" className="h-4 w-4" />
+            {t('queue.waitingHeading')}
+          </dt>
+          <dd className="mt-1 text-3xl font-semibold tracking-tight tabular-nums" data-testid="queue-waiting">
+            {queue.waiting.length}
+          </dd>
+        </div>
+        <div className={`${card} p-4`}>
+          <dt className="flex items-center gap-1.5 text-sm text-muted">
+            <Clock aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span className="truncate">{t('queue.newWait')}</span>
+          </dt>
+          <dd className="mt-1 text-xl font-semibold leading-9 tracking-tight" data-testid="queue-new-wait">
+            {queue.newcomerWait <= 0
+              ? t('queue.noWait')
+              : t('queue.aboutMin', { count: roundWait(queue.newcomerWait) })}
+          </dd>
+        </div>
+      </dl>
+
+      {queue.serving.length > 0 && (
+        <section className="mb-6">
+          <SectionTitle>{t('queue.nowServing')}</SectionTitle>
+          <ul className={`${card} divide-y divide-line/70 px-4`}>
+            {queue.serving.map((e) => (
+              <li key={e.id} className="py-3.5" data-testid="queue-serving">
+                <div className="flex items-center gap-3">
+                  <Token n={e.token} tone="brass" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{e.name}</p>
+                    <p className="flex items-center gap-1.5 text-sm text-muted">
+                      <Avatar name={staffName(e.staffId)} className="h-5 w-5 text-[10px] ring-0" />
+                      <span className="truncate">{staffName(e.staffId)}</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2.5 flex gap-2 pl-14">
+                  <button type="button" className={`${pill} bg-ink/6 text-ink`} onClick={() => void backToWaiting(e.id)}>
+                    <Undo2 aria-hidden="true" className="h-4 w-4" />
+                    {t('queue.backToWaiting')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${pill} bg-danger-soft text-danger`}
+                    onClick={() => void markLeft(e.id)}
+                  >
+                    {t('queue.left')}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="flex-1">
+        <SectionTitle>{t('queue.waitingHeading')}</SectionTitle>
+        {queue.loaded && queue.waiting.length === 0 && (
+          <EmptyState icon={<Users className="h-6 w-6" />} text={t('queue.empty')} />
+        )}
+        {queue.waiting.length > 0 && (
+          <ul className={`${card} divide-y divide-line/70 px-4`}>
+            {queue.waiting.map((e) => (
+              <li key={e.id} className="py-3.5" data-testid="queue-waiting-row">
+                <div className="flex items-center gap-3">
+                  <Token n={e.token} tone="brand" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{e.name}</p>
+                    <p className="truncate text-sm text-muted">
+                      {waitLabel(t, queue.waits.get(e.id) ?? 0)}
+                      {e.preferredStaffId && staffName(e.preferredStaffId)
+                        ? ` · ${t('queue.wants', { name: staffName(e.preferredStaffId) })}`
+                        : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={t('queue.callLabel', { name: e.name })}
+                    aria-expanded={calling === e.id}
+                    className={`${pill} ${calling === e.id ? 'bg-ink/6 text-ink' : 'bg-brand text-white'}`}
+                    onClick={() => setCalling(calling === e.id ? null : e.id)}
+                  >
+                    {t('queue.call')}
+                  </button>
+                </div>
+                {calling === e.id && (
+                  <div className="mt-3 animate-rise rounded-2xl bg-canvas p-3">
+                    <p className="mb-2 px-1 text-sm font-semibold">{t('queue.startWith')}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {queue.staff.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          disabled={busy.has(s.id)}
+                          className="flex min-h-12 items-center gap-2 rounded-2xl bg-surface py-2 pl-2 pr-4 font-semibold ring-1 ring-line transition active:scale-[0.97] active:bg-brand-soft disabled:opacity-40"
+                          onClick={async () => {
+                            await startServing(e.id, s.id);
+                            setCalling(null);
+                          }}
+                        >
+                          <Avatar name={s.name} className="h-8 w-8 text-sm" />
+                          {s.name}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="mt-2 flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-danger"
+                      onClick={async () => {
+                        await markLeft(e.id);
+                        setCalling(null);
+                      }}
+                    >
+                      <Trash2 aria-hidden="true" className="h-4 w-4" />
+                      {t('queue.remove')}
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <button type="button" className={`${btnPrimary} sticky bottom-4 mt-6`} onClick={() => setAdding(true)}>
+        <UserPlus aria-hidden="true" className="h-5 w-5 text-brass-bright" />
+        {t('queue.add')}
+      </button>
+    </Screen>
+  );
+}
+
+export function Token({ n, tone }: { n: number; tone: 'brand' | 'brass' }) {
+  return (
+    <span
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-lg font-semibold tabular-nums ${
+        tone === 'brand' ? 'bg-brand-soft text-brand' : 'bg-brass-soft text-brass'
+      }`}
+    >
+      {n}
+    </span>
+  );
+}

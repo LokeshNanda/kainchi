@@ -20,6 +20,7 @@ import { currentLang, localName } from '../i18n';
 import { businessDate, shiftDate, toLocalDate } from '../lib/businessDate';
 import { latestClose, reopenDay } from '../lib/dayClose';
 import { formatRupees } from '../lib/money';
+import { queueFor } from '../lib/queue';
 import { Avatar, BackButton, EmptyState, Hero, ModeIcon, Screen, SectionTitle, btnDark, btnQuiet, btnSecondary, card } from '../ui';
 import { cashDifferenceLabel } from './CloseDay';
 
@@ -33,6 +34,7 @@ interface Props {
   onCloseDay: () => void;
   onSettings: () => void;
   onReports: () => void;
+  onQueue: () => void;
   onExit: () => void;
 }
 
@@ -56,6 +58,10 @@ export default function OwnerToday(props: Props) {
   const close = useLiveQuery(async () => (await latestClose(date)) ?? null, [date]);
   const closed = close != null && close.reopenedAt === null;
   const [confirmReopen, setConfirmReopen] = useState(false);
+  const waiting = useLiveQuery(
+    async () => (await queueFor(today)).filter((e) => e.status === 'waiting').length,
+    [today],
+  );
 
   const active = (bills ?? []).filter((b) => b.status === 'active');
   const sum = (rows: Bill[], pick: (b: Bill) => number) => rows.reduce((total, b) => total + pick(b), 0);
@@ -197,6 +203,28 @@ export default function OwnerToday(props: Props) {
             </button>
           </div>
         )
+      )}
+
+      {isToday && (
+        <button
+          type="button"
+          className={`${card} mb-3 flex w-full items-center gap-3 p-4 text-left transition duration-150 active:scale-[0.98] active:bg-brand-soft`}
+          onClick={props.onQueue}
+        >
+          <span
+            aria-hidden="true"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"
+          >
+            <Users className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1 font-semibold">{t('queue.title')}</span>
+          {waiting !== undefined && waiting > 0 && (
+            <span className="rounded-full bg-brass-soft px-2.5 py-1 text-xs font-semibold text-brass">
+              {t('queue.waiting', { count: waiting })}
+            </span>
+          )}
+          <ChevronRight aria-hidden="true" className="h-5 w-5 text-faint" />
+        </button>
       )}
 
       <button

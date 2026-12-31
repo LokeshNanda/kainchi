@@ -17,6 +17,22 @@ Last updated 2026-12-31. Everything below runs on one device with no backend.
 | 7. Hindi, device enrolment, polish | Hindi is drafted and needs a native read. Device enrolment needs the backend. |
 | 8. Pilot | Not started |
 
+### Phase 2 (queue)
+
+| Feature | State |
+|---|---|
+| Live queue on the counter device | Done. Add walk-ins, call them to a chair, wait estimates, and the bill finishes the customer. |
+| Customer screen with self check-in | Done, on a salon device turned toward customers. |
+| Customer link and QR code | **Not built.** A customer's own phone can only see the queue through a server, so this waits for sync (step 3). |
+| WhatsApp "your turn is next" message | Skipped for now because of the per-message cost. |
+
+How the queue works:
+
+- Tokens restart at 1 each business day. Queue rows are never deleted: a customer who walks out is marked as left.
+- A staff member serves one queue customer at a time. Saving a bill finishes the customer they are serving, and undoing that bill puts the customer back in the chair.
+- Wait estimates treat each working staff member as a chair. They use the salon's "usual minutes per customer" setting (default 20) until three customers have been timed that day, then the day's real average.
+- Managing the queue needs no PIN, the same as the staff tiles.
+
 Not yet built from this plan: the audit log table (cancellations and corrections are recorded on the bills themselves, but price and rate changes in Settings are not logged), reordering services, and sharing the commission report as an image.
 
 ## 1. Goal

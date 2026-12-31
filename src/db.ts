@@ -25,6 +25,8 @@ export interface Salon {
    */
   ownerPinSalt?: string;
   ownerPinHash?: string;
+  /** Usual minutes one customer takes, for queue wait estimates. Missing means the default. */
+  avgServiceMinutes?: number;
   createdAt: string;
 }
 
@@ -105,12 +107,36 @@ export interface DayClose {
   syncedAt: string | null;
 }
 
+export type QueueStatus = 'waiting' | 'serving' | 'done' | 'left';
+
+/** A walk-in customer waiting their turn. Tokens restart at 1 each business day. */
+export interface QueueEntry {
+  id: string;
+  salonId: string;
+  businessDate: string;
+  token: number;
+  name: string;
+  phone: string | null;
+  /** The staff member the customer asked for, or null for anyone. */
+  preferredStaffId: string | null;
+  status: QueueStatus;
+  joinedAt: string;
+  /** Who is serving, set when the customer is called. */
+  staffId: string | null;
+  startedAt: string | null;
+  /** When the customer was billed, or left without being served. */
+  finishedAt: string | null;
+  billId: string | null;
+  syncedAt: string | null;
+}
+
 export const db = new Dexie('kainchi') as Dexie & {
   salon: EntityTable<Salon, 'id'>;
   staff: EntityTable<Staff, 'id'>;
   services: EntityTable<Service, 'id'>;
   bills: EntityTable<Bill, 'id'>;
   dayCloses: EntityTable<DayClose, 'id'>;
+  queueEntries: EntityTable<QueueEntry, 'id'>;
 };
 
 db.version(1).stores({
@@ -122,6 +148,10 @@ db.version(1).stores({
 
 db.version(2).stores({
   dayCloses: 'id, businessDate',
+});
+
+db.version(3).stores({
+  queueEntries: 'id, businessDate',
 });
 
 const DEVICE_KEY = 'kainchi.deviceId';

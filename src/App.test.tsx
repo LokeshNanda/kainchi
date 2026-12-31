@@ -493,3 +493,93 @@ describe('reports', () => {
     expect(text).toContain('Sameer: 0 customers, Billed ₹0, Commission ₹0');
   });
 });
+
+describe('queue', () => {
+  it('adds walk-ins, calls one to a chair, and the bill finishes that customer', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await screen.findByText('Who are you?', {}, { timeout: 4000 });
+
+    await user.click(screen.getByRole('button', { name: 'Queue' }));
+    expect(await screen.findByText('No one is waiting')).toBeInTheDocument();
+    for (const name of ['Ravi', 'Mohan', 'Asif']) {
+      await user.click(screen.getByRole('button', { name: 'Add customer' }));
+      await user.type(await screen.findByLabelText('Customer name'), name);
+      if (name === 'Ravi') await user.type(screen.getByLabelText('Phone (optional)'), '9876543210');
+      await user.click(screen.getByRole('button', { name: 'Add to queue' }));
+      await screen.findByText(name);
+    }
+    expect(screen.getByTestId('queue-waiting')).toHaveTextContent('3');
+    // Two staff, so the first two are next and the third waits one usual service.
+    const rows = screen.getAllByTestId('queue-waiting-row');
+    expect(within(rows[0]).getByText('Next')).toBeInTheDocument();
+    expect(within(rows[2]).getByText('About 20 min')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Call Ravi' }));
+    await user.click(await screen.findByRole('button', { name: 'Imran' }));
+    expect(within(await screen.findByTestId('queue-serving')).getByText('Ravi')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('queue-waiting')).toHaveTextContent('2'));
+
+    // Imran cannot take a second customer while serving Ravi.
+    await user.click(screen.getByRole('button', { name: 'Call Mohan' }));
+    expect(await screen.findByRole('button', { name: 'Imran' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+
+    await recordHaircut(user);
+    const entries = await db.queueEntries.orderBy('id').toArray();
+    const ravi = entries.find((e) => e.name === 'Ravi')!;
+    const bill = (await db.bills.toArray())[0];
+    expect(ravi).toMatchObject({ status: 'done', billId: bill.id, token: 1 });
+    expect(bill.customerPhone).toBe('9876543210');
+    expect(entries.find((e) => e.name === 'Mohan')).toMatchObject({ status: 'waiting', token: 2 });
+  });
+
+  it('puts the customer back in the chair when their bill is undone', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await screen.findByText('Who are you?', {}, { timeout: 4000 });
+    await user.click(screen.getByRole('button', { name: 'Queue' }));
+    await user.click(await screen.findByRole('button', { name: 'Add customer' }));
+    await user.type(await screen.findByLabelText('Customer name'), 'Ravi');
+    await user.click(screen.getByRole('button', { name: 'Add to queue' }));
+    await user.click(await screen.findByRole('button', { name: 'Back' }));
+
+    // Imran takes the next customer from the entry screen itself.
+    await signIn(user);
+    await user.click(await screen.findByRole('button', { name: 'Take' }));
+    expect(await screen.findByText('#1 Ravi')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Haircut ₹100' }));
+    await user.click(screen.getByRole('button', { name: 'Cash' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Tap the services done')).toBeInTheDocument();
+    await waitFor(async () =>
+      expect((await db.queueEntries.toArray())[0]).toMatchObject({ status: 'serving', billId: null }),
+    );
+  });
+
+  it('lets a customer join from the customer screen and shows their number', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await screen.findByText('Who are you?', {}, { timeout: 4000 });
+    await user.click(screen.getByRole('button', { name: 'Queue' }));
+    await user.click(await screen.findByRole('button', { name: 'Customer screen' }));
+    expect(await screen.findByText('Live queue')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Join the queue' }));
+    await user.click(await screen.findByRole('button', { name: 'Join the queue' }));
+    expect(await screen.findByText('Enter the customer name')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Customer name'), 'Neha');
+    await user.click(screen.getByRole('radio', { name: 'Sameer' }));
+    await user.click(screen.getByRole('button', { name: 'Join the queue' }));
+
+    expect(await screen.findByTestId('ticket-token')).toHaveTextContent('1');
+    expect(screen.getByText('You are next. Please take a seat.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(await screen.findByText('1 waiting')).toBeInTheDocument();
+    const sameer = (await db.staff.toArray()).find((s) => s.name === 'Sameer')!;
+    expect((await db.queueEntries.toArray())[0]).toMatchObject({ name: 'Neha', preferredStaffId: sameer.id });
+  });
+});
