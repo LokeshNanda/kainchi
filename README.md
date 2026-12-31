@@ -31,8 +31,10 @@ queue link all need a Supabase project.
    ```
 
    Use the publishable key only. The secret key must never go in this file.
-2. Run [supabase/schema.sql](supabase/schema.sql) once in the Supabase SQL
-   editor. It is safe to run again after pulling changes to that file.
+2. Create the tables from [supabase/schema.sql](supabase/schema.sql). The
+   deploy workflow does this by itself once the `SUPABASE_DB_URL` secret is set
+   (see Deployment). Without it, paste the file into the Supabase SQL editor
+   and run it, and again whenever the file changes.
 3. In Supabase, under Authentication, URL Configuration, add every address the
    app is opened from (for example `http://localhost:5173`) to Redirect URLs,
    so the sign-in email link can return to the app.
@@ -54,7 +56,12 @@ Pushing to `main` runs the tests, builds, and publishes to GitHub Pages
    `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` as repository
    variables. They are variables and not secrets because both values are
    shipped to every visitor's browser anyway.
-3. In Supabase, add the site address (for example
+3. Optional, so database changes apply themselves: on the same Actions page,
+   Secrets tab, add `SUPABASE_DB_URL`. In Supabase press Connect and copy the
+   "Session pooler" connection string, with your database password filled in.
+   The "Direct connection" string does not work from GitHub. This one is a
+   real secret: it gives full access to the database.
+4. In Supabase, add the site address (for example
    `https://<user>.github.io/kainchi/`) to Authentication, URL Configuration,
    Redirect URLs, and set it as the Site URL.
 

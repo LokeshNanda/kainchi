@@ -1,5 +1,9 @@
--- Kainchi server schema. Run this once in the Supabase SQL editor.
--- It is safe to run again: every statement replaces or skips what exists.
+-- Kainchi server schema. The deploy workflow runs this file on every deploy
+-- when the SUPABASE_DB_URL secret is set. It can also be pasted into the
+-- Supabase SQL editor.
+--
+-- Every statement must stay safe to run again: create things with "if not
+-- exists" or "or replace", and add columns with "add column if not exists".
 --
 -- Each device keeps its own copy of the data and syncs rows here. Column
 -- names are the snake_case form of the fields in src/db.ts, and the column

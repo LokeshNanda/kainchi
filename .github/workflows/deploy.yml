@@ -36,6 +36,14 @@ jobs:
             exit 1
           fi
 
+      # Applies supabase/schema.sql, which is written to be safe to run on every deploy.
+      # Without the secret this is skipped and the file has to be run by hand.
+      - name: Update the database
+        if: github.event_name != 'pull_request' && env.SUPABASE_DB_URL != ''
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: psql "$SUPABASE_DB_URL" --set ON_ERROR_STOP=1 --quiet --file supabase/schema.sql
+
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
