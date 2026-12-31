@@ -1,0 +1,108 @@
+import Dexie, { type EntityTable } from 'dexie';
+
+// Local database. This is the source of truth on the device: every screen
+// reads and writes here, and a later sync step pushes bills to the server.
+// Field names are camelCase versions of the columns in docs/mvp.md.
+
+export type CommissionType = 'percent' | 'fixed_per_service' | 'none';
+export type PaymentMode = 'cash' | 'upi';
+export type Lang = 'en' | 'hi';
+
+export interface Salon {
+  id: string;
+  name: string;
+  language: Lang;
+  /** Entries before this local time count toward the previous business day. "HH:MM". */
+  dayCutoffTime: string;
+  entryMode: 'staff' | 'owner_only';
+  allowPriceOverride: boolean;
+  defaultCommissionType: CommissionType;
+  /** Basis points for percent (4000 = 40%), paise for fixed_per_service, 0 for none. */
+  defaultCommissionValue: number;
+  createdAt: string;
+}
+
+export interface Staff {
+  id: string;
+  salonId: string;
+  name: string;
+  pinSalt: string;
+  pinHash: string;
+  commissionType: CommissionType;
+  commissionValue: number;
+  salaryPaise: number;
+  sortOrder: number;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface Service {
+  id: string;
+  salonId: string;
+  name: string;
+  nameHi: string;
+  pricePaise: number;
+  sortOrder: number;
+  active: boolean;
+  commissionTypeOverride: CommissionType | null;
+  commissionValueOverride: number | null;
+}
+
+/** A service line on a bill. Name, price and commission rule are copied at save time. */
+export interface BillItem {
+  id: string;
+  serviceId: string;
+  serviceName: string;
+  serviceNameHi: string;
+  pricePaise: number;
+  commissionType: CommissionType;
+  commissionValue: number;
+  commissionPaise: number;
+}
+
+export interface Bill {
+  id: string;
+  salonId: string;
+  staffId: string;
+  deviceId: string;
+  businessDate: string;
+  createdAt: string;
+  syncedAt: string | null;
+  paymentMode: PaymentMode;
+  totalPaise: number;
+  commissionPaise: number;
+  priceOverridden: boolean;
+  customerPhone: string | null;
+  status: 'active' | 'cancelled';
+  replacesBillId: string | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  items: BillItem[];
+}
+
+export const db = new Dexie('kainchi') as Dexie & {
+  salon: EntityTable<Salon, 'id'>;
+  staff: EntityTable<Staff, 'id'>;
+  services: EntityTable<Service, 'id'>;
+  bills: EntityTable<Bill, 'id'>;
+};
+
+db.version(1).stores({
+  salon: 'id',
+  staff: 'id, salonId',
+  services: 'id, salonId',
+  bills: 'id, businessDate, [staffId+businessDate]',
+});
+
+const DEVICE_KEY = 'kainchi.deviceId';
+
+/** A stable ID for this browser install, recorded on every bill. */
+export function getDeviceId(): string {
+  let id = localStorage.getItem(DEVICE_KEY);
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem(DEVICE_KEY, id);
+  }
+  return id;
+}
