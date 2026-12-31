@@ -641,6 +641,52 @@ describe('queue', () => {
     expect(sameer.awayDate ?? null).toBeNull();
   });
 
+  it('passes over a customer who is not there, then takes them when they turn up', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await screen.findByText('Who are you?', {}, { timeout: 4000 });
+    await user.click(screen.getByRole('button', { name: 'Queue' }));
+    for (const name of ['Ravi', 'Mohan', 'Asif']) {
+      await user.click(await screen.findByRole('button', { name: 'Add customer' }));
+      await user.type(await screen.findByLabelText('Customer name'), name);
+      await user.click(screen.getByRole('button', { name: 'Add to queue' }));
+      await screen.findByText(name);
+    }
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+
+    // Imran calls Ravi, who is not in the shop, and is offered Mohan instead.
+    await signIn(user);
+    expect(await screen.findByText('#1 Ravi')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ravi is not here' }));
+    expect(await screen.findByText('#2 Mohan')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Exit/ }));
+
+    // Ravi keeps his token at the end of the list and holds up no one.
+    await user.click(await screen.findByRole('button', { name: /^Queue/ }));
+    const rows = await screen.findAllByTestId('queue-waiting-row');
+    expect(rows.map((row) => within(row).getByText(/Ravi|Mohan|Asif/).textContent)).toEqual(['Mohan', 'Asif', 'Ravi']);
+    expect(within(rows[1]).getByText('Next')).toBeInTheDocument();
+    expect(within(rows[2]).getByText('Not here')).toBeInTheDocument();
+    expect(screen.getByTestId('queue-new-wait')).toHaveTextContent('About 20 min');
+
+    // He arrives, and is called from the counter like anyone else.
+    await user.click(screen.getByRole('button', { name: 'Call Ravi' }));
+    expect(screen.queryByRole('button', { name: 'Not here' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Sameer' }));
+    expect(within(await screen.findByTestId('queue-serving')).getByText('Ravi')).toBeInTheDocument();
+    const ravi = (await db.queueEntries.toArray()).find((e) => e.name === 'Ravi')!;
+    expect(ravi).toMatchObject({ status: 'serving', token: 1 });
+    expect(ravi.missedAt ?? null).toBeNull();
+
+    // Not here from the counter works the same way.
+    await user.click(screen.getByRole('button', { name: 'Call Mohan' }));
+    await user.click(await screen.findByRole('button', { name: 'Not here' }));
+    await waitFor(async () =>
+      expect((await db.queueEntries.toArray()).find((e) => e.name === 'Mohan')!.missedAt).toBeTruthy(),
+    );
+  });
+
   it('lets a customer say what they want, shows it in the queue, and ticks it on the bill', async () => {
     const user = userEvent.setup();
     render(<App />);

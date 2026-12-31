@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Languages, RefreshCw, UserPlus } from 'lucide-react';
 import type { QueueEntry } from '../db';
 import { currentLang, localName, setLang } from '../i18n';
-import { DEFAULT_SERVICE_MINUTES, estimateWaits, roundWait, serviceMinutes, visitMinutes } from '../lib/queue';
-import { fetchPublicQueue, joinPublicQueue, type PublicQueueData } from '../lib/sync';
+import { DEFAULT_SERVICE_MINUTES, estimateWaits, inLine, roundWait, serviceMinutes, visitMinutes } from '../lib/queue';
+import { fetchPublicQueue, joinPublicQueue, leavePublicQueue, type PublicQueueData } from '../lib/sync';
 import { supabase } from '../lib/supabase';
 import { Avatar, BrandMark, Screen, TopBar } from '../ui';
-import { waitLabel } from './Queue';
+import { placeLabel } from './Queue';
 import QueueJoin from './QueueJoin';
 
 const REFRESH_MS = 15_000;
@@ -17,6 +17,8 @@ interface Ticket {
   id: string;
   token: number;
   day: string;
+  /** Lets this phone, and no other, take the customer off the queue. Missing on older tickets. */
+  leaveCode?: string;
 }
 
 const ticketKey = (slug: string) => `kainchi.ticket.${slug}`;
@@ -44,6 +46,8 @@ export default function PublicQueue({ slug }: { slug: string }) {
   const [joining, setJoining] = useState(false);
   const [ticket, setTicket] = useState<Ticket | null>(() => savedTicket(slug));
   const [now, setNow] = useState(() => new Date());
+  // Leaving takes two taps, so a stray touch does not lose a place in the queue.
+  const [leaving, setLeaving] = useState<'idle' | 'confirm' | 'busy' | 'failed'>('idle');
 
   const load = useCallback(async () => {
     if (!supabase) return setData(null);
@@ -119,12 +123,28 @@ export default function PublicQueue({ slug }: { slug: string }) {
       return e ? visitMinutes(e.serviceCount ?? 0, e.knownMinutes ?? 0, e.unmeasured ?? false, usual) : usual;
     },
   );
-  const waiting = entries.filter((e) => e.status === 'waiting');
+  // Customers who were called and were not there are shown last and hold up no one.
+  const waiting = [...entries.filter(inLine), ...entries.filter((e) => e.status === 'waiting' && !!e.missedAt)];
   const serving = entries.filter((e) => e.status === 'serving');
   const staffName = (id: string | null) => data.staff.find((s) => s.id === id)?.name ?? '';
   const mine = ticket ? entries.find((e) => e.id === ticket.id) : undefined;
   // Once the customer is done or has left, the ticket has no more use.
   const active = mine && (mine.status === 'waiting' || mine.status === 'serving') ? mine : undefined;
+
+  async function leave() {
+    if (!ticket?.leaveCode) return;
+    if (leaving !== 'confirm') return setLeaving('confirm');
+    setLeaving('busy');
+    try {
+      await leavePublicQueue(slug, ticket.id, ticket.leaveCode);
+      localStorage.removeItem(ticketKey(slug));
+      setTicket(null);
+      setLeaving('idle');
+      await load();
+    } catch {
+      setLeaving('failed');
+    }
+  }
 
   if (joining) {
     return (
@@ -176,11 +196,30 @@ export default function PublicQueue({ slug }: { slug: string }) {
               ? staffName(active.staffId)
                 ? t('publicQueue.yourTurnWith', { name: staffName(active.staffId) })
                 : t('publicQueue.yourTurn')
-              : (waits.get(active.id) ?? 0) <= 0
-                ? t('queue.ticketNext')
-                : t('queue.ticketWait', { count: roundWait(waits.get(active.id) ?? 0) })}
+              : active.missedAt
+                ? t('publicQueue.missed')
+                : (waits.get(active.id) ?? 0) <= 0
+                  ? t('queue.ticketNext')
+                  : t('queue.ticketWait', { count: roundWait(waits.get(active.id) ?? 0) })}
           </p>
           <p className="mt-2 text-sm text-muted">{t('publicQueue.leaveNote')}</p>
+          {active.status === 'waiting' && ticket.leaveCode && (
+            <button
+              type="button"
+              disabled={leaving === 'busy'}
+              className={`mt-3 min-h-11 rounded-full px-5 text-sm font-semibold transition disabled:opacity-50 ${
+                leaving === 'confirm' ? 'bg-danger text-white' : 'bg-ink/6 text-ink'
+              }`}
+              onClick={() => void leave()}
+            >
+              {t(leaving === 'confirm' ? 'publicQueue.leaveConfirm' : 'publicQueue.leave')}
+            </button>
+          )}
+          {leaving === 'failed' && (
+            <p className="mt-2 text-sm font-semibold text-danger" role="alert">
+              {t('publicQueue.leaveFailed')}
+            </p>
+          )}
         </section>
       )}
 
@@ -229,7 +268,7 @@ export default function PublicQueue({ slug }: { slug: string }) {
                     {e.token}
                   </span>
                   <span className="min-w-0 flex-1 truncate font-semibold">{isMine ? t('publicQueue.you') : e.name}</span>
-                  <span className="shrink-0 text-sm text-white/80">{waitLabel(t, waits.get(e.id) ?? 0)}</span>
+                  <span className="shrink-0 text-sm text-white/80">{placeLabel(t, e, waits)}</span>
                 </li>
               );
             })}

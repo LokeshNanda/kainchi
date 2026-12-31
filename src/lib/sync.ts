@@ -68,7 +68,7 @@ const SPECS: Record<SyncedTable, TableSpec> = {
     remote: 'queue_entries',
     fields: [
       'id', 'salonId', 'businessDate', 'token', 'name', 'phone', 'preferredStaffId', 'status', 'joinedAt',
-      'staffId', 'startedAt', 'finishedAt', 'billId', 'serviceIds',
+      'staffId', 'startedAt', 'finishedAt', 'billId', 'serviceIds', 'missedAt',
     ],
     stamped: true,
   },
@@ -77,7 +77,7 @@ const SPECS: Record<SyncedTable, TableSpec> = {
 /** Fields the app treats as "missing" and not as null. */
 const OPTIONAL_FIELDS = new Set([
   'ownerPinSalt', 'ownerPinHash', 'avgServiceMinutes', 'publicSlug', 'showPricesOnLink', 'durationMinutes',
-  'learnedMinutes', 'learnedSamples', 'serviceIds', 'fixedDuration', 'isOwner', 'awayDate',
+  'learnedMinutes', 'learnedSamples', 'serviceIds', 'fixedDuration', 'isOwner', 'awayDate', 'missedAt',
 ]);
 
 const PAGE = 500;
@@ -384,6 +384,8 @@ export interface PublicQueueData {
     joinedAt: string;
     startedAt: string | null;
     finishedAt: string | null;
+    /** Set when the customer was called and was not there. */
+    missedAt?: string | null;
     /** How many services the customer picked, and what is known of their length. Not which ones. */
     serviceCount: number;
     knownMinutes: number;
@@ -404,7 +406,7 @@ export async function joinPublicQueue(input: {
   phone: string | null;
   preferredStaffId: string | null;
   serviceIds?: string[];
-}): Promise<{ id: string; token: number }> {
+}): Promise<{ id: string; token: number; leaveCode?: string }> {
   const { data, error } = await supabase!.rpc('public_join_queue', {
     p_slug: input.slug,
     p_name: input.name,
@@ -413,7 +415,18 @@ export async function joinPublicQueue(input: {
     p_service_ids: input.serviceIds?.length ? input.serviceIds : null,
   });
   if (error) throw new Error(error.message);
-  return data as { id: string; token: number };
+  return data as { id: string; token: number; leaveCode?: string };
+}
+
+/**
+ * Takes a waiting customer off the queue at their own request. The code is
+ * the one their phone was given when they joined, so nobody else can do it.
+ * False when the entry is no longer waiting or the code does not match.
+ */
+export async function leavePublicQueue(slug: string, id: string, leaveCode: string): Promise<boolean> {
+  const { data, error } = await supabase!.rpc('public_leave_queue', { p_slug: slug, p_id: id, p_code: leaveCode });
+  if (error) throw new Error(error.message);
+  return data === true;
 }
 
 /** The address customers open, for a salon that has a slug. */

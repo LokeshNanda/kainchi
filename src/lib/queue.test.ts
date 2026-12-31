@@ -64,6 +64,15 @@ describe('estimateWaits', () => {
     expect(waits.get('e1')).toBe(0);
   });
 
+  it('does not make anyone wait behind a customer who was called and was not there', () => {
+    const noShow = entry(1, { missedAt: minutesAgo(2) });
+    const waits = estimateWaits([noShow, entry(2), entry(3)], ['a'], NOW, 20);
+    expect(waits.has('e1')).toBe(false);
+    expect(waits.get('e2')).toBe(0);
+    expect(waits.get('e3')).toBe(20);
+    expect(waitForNewcomer([noShow, entry(2)], ['a'], NOW, 20)).toBe(20);
+  });
+
   it('ignores customers who are done or have left', () => {
     const waits = estimateWaits([entry(1, { status: 'left' }), entry(2, { status: 'done' }), entry(3)], ['a'], NOW, 20);
     expect(waits.size).toBe(1);

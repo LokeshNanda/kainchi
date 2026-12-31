@@ -88,11 +88,36 @@ export async function startServing(entryId: string, staffId: string, now: Date =
       status: 'serving',
       staffId,
       startedAt: now.toISOString(),
+      // They turned up after all.
+      missedAt: null,
       syncedAt: null,
     });
     await clearAway(staffId);
     return true;
   });
+}
+
+/**
+ * The customer was called and is not in the shop. The first time they are
+ * passed over: they keep their token, stop counting in the wait, and can
+ * still be taken when they arrive. A second time removes them.
+ */
+export async function markNotHere(entryId: string, now: Date = new Date()): Promise<'skipped' | 'removed' | null> {
+  return db.transaction('rw', db.queueEntries, async () => {
+    const entry = await db.queueEntries.get(entryId);
+    if (!entry || entry.status !== 'waiting') return null;
+    if (entry.missedAt) {
+      await db.queueEntries.update(entryId, { status: 'left', finishedAt: now.toISOString(), syncedAt: null });
+      return 'removed';
+    }
+    await db.queueEntries.update(entryId, { missedAt: now.toISOString(), syncedAt: null });
+    return 'skipped';
+  });
+}
+
+/** Still in line: waiting, and not passed over as a no-show. */
+export function inLine(entry: Pick<QueueEntry, 'status' | 'missedAt'>): boolean {
+  return entry.status === 'waiting' && !entry.missedAt;
 }
 
 /**
@@ -331,7 +356,8 @@ export function estimateWaits(
     const elapsed = (now.getTime() - new Date(e.startedAt).getTime()) / 60_000;
     freeIn.set(e.staffId, Math.max(minutesOf(e) - elapsed, OVERRUN_MINUTES));
   }
-  const waiting = entries.filter((e) => e.status === 'waiting').sort(byArrival);
+  // A customer who was called and was not there holds up no one behind them.
+  const waiting = entries.filter(inLine).sort(byArrival);
   for (const e of waiting) {
     if (freeIn.size === 0) {
       waits.set(e.id, 0);

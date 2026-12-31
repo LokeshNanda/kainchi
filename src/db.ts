@@ -161,6 +161,11 @@ export interface QueueEntry extends SyncMeta {
   /** When the customer was billed, or left without being served. */
   finishedAt: string | null;
   billId: string | null;
+  /**
+   * When the customer was called and was not there. They keep their token but
+   * are passed over and left out of wait estimates until someone takes them.
+   */
+  missedAt?: string | null;
   syncedAt: string | null;
 }
 

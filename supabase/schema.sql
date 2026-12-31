@@ -120,6 +120,10 @@ alter table public.services add column if not exists fixed_duration boolean;
 alter table public.queue_entries add column if not exists service_ids jsonb;
 alter table public.staff add column if not exists is_owner boolean;
 alter table public.staff add column if not exists away_date date;
+alter table public.queue_entries add column if not exists missed_at timestamptz;
+-- Given to the phone that joined from the customer link, and needed to leave
+-- again. Devices never sync it and public_queue never shows it.
+alter table public.queue_entries add column if not exists leave_code text;
 
 create index if not exists staff_sync on public.staff (salon_id, updated_at);
 create index if not exists services_sync on public.services (salon_id, updated_at);
@@ -683,6 +687,7 @@ as $$
         'joinedAt', q.joined_at,
         'startedAt', q.started_at,
         'finishedAt', q.finished_at,
+        'missedAt', q.missed_at,
         -- What the wait estimate needs, without saying which services were picked.
         'serviceCount', picked.total,
         'knownMinutes', picked.known_minutes,
@@ -743,6 +748,7 @@ declare
   v_phone text := nullif(btrim(coalesce(p_phone, '')), '');
   v_token integer;
   v_id uuid := gen_random_uuid();
+  v_code text := replace(gen_random_uuid()::text, '-', '');
   v_services jsonb;
 begin
   select * into v_salon from public.salons where public_slug = p_slug;
@@ -788,11 +794,37 @@ begin
   where salon_id = v_salon.id and business_date = v_date;
 
   insert into public.queue_entries
-    (id, salon_id, business_date, token, name, phone, preferred_staff_id, service_ids, status, joined_at)
+    (id, salon_id, business_date, token, name, phone, preferred_staff_id, service_ids, status, joined_at, leave_code)
   values
-    (v_id, v_salon.id, v_date, v_token, v_name, v_phone, p_preferred_staff_id, v_services, 'waiting', now());
+    (v_id, v_salon.id, v_date, v_token, v_name, v_phone, p_preferred_staff_id, v_services, 'waiting', now(), v_code);
 
-  return jsonb_build_object('id', v_id, 'token', v_token);
+  return jsonb_build_object('id', v_id, 'token', v_token, 'leaveCode', v_code);
+end;
+$$;
+
+-- Lets a customer who joined from the link take themselves off the queue
+-- while they are still waiting. The code is the one only their phone was
+-- given, because public_queue shows every entry's id to anyone with the link.
+create or replace function public.public_leave_queue(p_slug text, p_id uuid, p_code text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_done boolean;
+begin
+  update public.queue_entries q
+  set status = 'left', finished_at = now()
+  from public.salons s
+  where q.id = p_id
+    and q.salon_id = s.id
+    and s.public_slug = p_slug
+    and q.status = 'waiting'
+    and q.leave_code is not null
+    and q.leave_code = p_code
+  returning true into v_done;
+  return coalesce(v_done, false);
 end;
 $$;
 
@@ -800,3 +832,5 @@ revoke all on function public.public_queue(text) from public;
 revoke all on function public.public_join_queue(text, text, text, uuid, uuid[]) from public;
 grant execute on function public.public_queue(text) to anon, authenticated;
 grant execute on function public.public_join_queue(text, text, text, uuid, uuid[]) to anon, authenticated;
+revoke all on function public.public_leave_queue(text, uuid, text) from public;
+grant execute on function public.public_leave_queue(text, uuid, text) to anon, authenticated;

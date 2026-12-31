@@ -8,7 +8,17 @@ import { createBill } from '../lib/bills';
 import { businessDate } from '../lib/businessDate';
 import { isDayClosed } from '../lib/dayClose';
 import { formatRupees, parseRupees } from '../lib/money';
-import { finishServing, isAway, learnServiceTimes, queueFor, setAway, startServing, startWalkIn } from '../lib/queue';
+import {
+  finishServing,
+  inLine,
+  isAway,
+  learnServiceTimes,
+  markNotHere,
+  queueFor,
+  setAway,
+  startServing,
+  startWalkIn,
+} from '../lib/queue';
 import { Avatar, BackButton, Notice, inputClass } from '../ui';
 
 interface Props {
@@ -51,7 +61,7 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
   // If they are serving no one, the next customer who would accept them can be taken here.
   const nextUp = serving
     ? undefined
-    : queue?.find((e) => e.status === 'waiting' && (e.preferredStaffId === null || e.preferredStaffId === staff.id));
+    : queue?.find((e) => inLine(e) && (e.preferredStaffId === null || e.preferredStaffId === staff.id));
 
   // Read live: the staff prop is a copy from when they signed in.
   const away = useLiveQuery(async () => isAway((await db.staff.get(staff.id)) ?? staff, today), [staff.id, today]) ?? false;
@@ -140,6 +150,15 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
                 #{nextUp.token} {nextUp.name}
               </span>
             </p>
+            {/* Called and not in the shop: pass them over and offer the next customer. */}
+            <button
+              type="button"
+              aria-label={t('queue.notHereLabel', { name: nextUp.name })}
+              className="flex min-h-11 shrink-0 items-center rounded-full bg-ink/6 px-3.5 text-sm font-semibold transition active:bg-ink/10"
+              onClick={() => void markNotHere(nextUp.id)}
+            >
+              {t('queue.notHere')}
+            </button>
             <button
               type="button"
               className="flex min-h-11 shrink-0 items-center rounded-full bg-brand px-4 text-sm font-semibold text-white transition active:bg-brand-deep"

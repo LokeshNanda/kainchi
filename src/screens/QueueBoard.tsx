@@ -5,7 +5,7 @@ import type { QueueEntry, Salon } from '../db';
 import { joinQueue, roundWait } from '../lib/queue';
 import { customerLink } from '../lib/sync';
 import { Avatar, BrandMark, Screen, TopBar } from '../ui';
-import { waitLabel } from './Queue';
+import { placeLabel } from './Queue';
 import QrCode from './QrCode';
 import QueueJoin from './QueueJoin';
 import { useQueue } from './useQueue';
@@ -144,7 +144,7 @@ export default function QueueBoard({ salon, onBack }: Props) {
                   {e.token}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-semibold">{e.name}</span>
-                <span className="shrink-0 text-sm text-white/80">{waitLabel(t, queue.waits.get(e.id) ?? 0)}</span>
+                <span className="shrink-0 text-sm text-white/80">{placeLabel(t, e, queue.waits)}</span>
               </li>
             ))}
           </ul>

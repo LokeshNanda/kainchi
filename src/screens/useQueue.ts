@@ -6,6 +6,7 @@ import { businessDate } from '../lib/businessDate';
 import {
   DEFAULT_SERVICE_MINUTES,
   estimateWaits,
+  inLine,
   isAway,
   minutesForEntry,
   queueFor,
@@ -71,7 +72,8 @@ export function useQueue(salon: Salon): LiveQueue {
     staff: working,
     away: (staff ?? []).filter((s) => isAway(s, date)),
     date,
-    waiting: all.filter((e) => e.status === 'waiting'),
+    // Customers who were called and were not there go to the end, in arrival order.
+    waiting: [...all.filter(inLine), ...all.filter((e) => e.status === 'waiting' && !!e.missedAt)],
     serving: all.filter((e) => e.status === 'serving'),
     waits: estimateWaits(all, ids, now, each),
     newcomerWait: waitForNewcomer(all, ids, now, each),

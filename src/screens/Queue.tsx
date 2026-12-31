@@ -1,8 +1,17 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, Coffee, Footprints, MonitorSmartphone, Trash2, Undo2, UserPlus, Users } from 'lucide-react';
+import { Clock, Coffee, Footprints, MonitorSmartphone, Trash2, Undo2, UserPlus, UserX, Users } from 'lucide-react';
 import type { Salon } from '../db';
-import { backToWaiting, joinQueue, markLeft, roundWait, setAway, startServing, startWalkIn } from '../lib/queue';
+import {
+  backToWaiting,
+  joinQueue,
+  markLeft,
+  markNotHere,
+  roundWait,
+  setAway,
+  startServing,
+  startWalkIn,
+} from '../lib/queue';
 import { Avatar, EmptyState, Screen, SectionTitle, TopBar, btnPrimary, card } from '../ui';
 import QueueJoin from './QueueJoin';
 import { useQueue } from './useQueue';
@@ -18,6 +27,15 @@ const pill = 'flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-sm fon
 
 export function waitLabel(t: (key: string, options?: Record<string, unknown>) => string, minutes: number): string {
   return minutes <= 0 ? t('queue.next') : t('queue.aboutMin', { count: roundWait(minutes) });
+}
+
+/** What to show beside a waiting customer: their wait, or that they were called and were not there. */
+export function placeLabel(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  entry: { id: string; missedAt?: string | null },
+  waits: Map<string, number>,
+): string {
+  return entry.missedAt ? t('queue.notHere') : waitLabel(t, waits.get(entry.id) ?? 0);
 }
 
 /** The counter's view of the queue: add walk-ins, call the next one, tidy up. */
@@ -140,7 +158,7 @@ export default function Queue({ salon, onBack, onBoard }: Props) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{e.name}</p>
                     <p className="truncate text-sm text-muted">
-                      {waitLabel(t, queue.waits.get(e.id) ?? 0)}
+                      {placeLabel(t, e, queue.waits)}
                       {e.preferredStaffId && staffName(e.preferredStaffId)
                         ? ` · ${t('queue.wants', { name: staffName(e.preferredStaffId) })}`
                         : ''}
@@ -181,17 +199,33 @@ export default function Queue({ salon, onBack, onBoard }: Props) {
                         </button>
                       ))}
                     </div>
-                    <button
-                      type="button"
-                      className="mt-2 flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-danger"
-                      onClick={async () => {
-                        await markLeft(e.id);
-                        setCalling(null);
-                      }}
-                    >
-                      <Trash2 aria-hidden="true" className="h-4 w-4" />
-                      {t('queue.remove')}
-                    </button>
+                    <div className="mt-2 flex flex-wrap gap-x-5">
+                      {/* Called and not in the shop: passed over once, with their token kept. */}
+                      {!e.missedAt && (
+                        <button
+                          type="button"
+                          className="flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-ink"
+                          onClick={async () => {
+                            await markNotHere(e.id);
+                            setCalling(null);
+                          }}
+                        >
+                          <UserX aria-hidden="true" className="h-4 w-4" />
+                          {t('queue.notHere')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-danger"
+                        onClick={async () => {
+                          await markLeft(e.id);
+                          setCalling(null);
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
+                        {t('queue.remove')}
+                      </button>
+                    </div>
                   </div>
                 )}
               </li>

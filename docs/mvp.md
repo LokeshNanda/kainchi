@@ -47,6 +47,21 @@ two things keep the wait honest for customers who never join the queue:
   or from the Queue screen. They stop counting as a chair and are not offered
   on the customer link. The mark is for one business day, and it also clears
   when they take a customer.
+Customers who join and never turn up are handled in three ways:
+
+- **Leave the queue.** A customer who joined from the link can take themselves
+  off it from their ticket, with two taps. Their phone was given a code when
+  they joined, and the server asks for it, so nobody else can remove them.
+- **Not here.** When a customer is called and is not in the shop, staff tap
+  "Not here" on the entry screen's "Next in queue" line or on the Queue screen.
+  The customer keeps their token and moves to the end of the list, and can
+  still be called when they arrive. Staff remove them if they never do.
+- **No one waits behind a no-show.** A customer marked "Not here" is left out
+  of every wait estimate until someone takes them.
+
+Nothing is removed on a timer, because that would sometimes remove a customer
+who is sitting in the shop.
+
 The link never shows which services another customer picked.
 
 ## Admin and licences
