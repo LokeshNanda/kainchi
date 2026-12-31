@@ -63,6 +63,17 @@ const server = vi.hoisted(() => {
         },
         select: () => new Query(name),
       }),
+      rpc: async (name: string) =>
+        name === 'my_account'
+          ? {
+              data: {
+                email: 'owner@example.com',
+                isAdmin: false,
+                license: { salonName: 'Raj Salon', plan: 'paid', validUntil: null, suspended: false },
+              },
+              error: null,
+            }
+          : { data: null, error: { message: `no such function ${name}` } },
       auth: {
         onAuthStateChange: (callback: (event: string, session: unknown) => void) => {
           callback('INITIAL_SESSION', { user: { email: 'owner@example.com' } });

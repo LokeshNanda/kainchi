@@ -7,9 +7,7 @@ import { parseCommissionInput } from '../lib/commission';
 import { parseRupees } from '../lib/money';
 import { hashPin, isValidPin, newSalt } from '../lib/pin';
 import { PRESET_SERVICES } from '../lib/presets';
-import { useSyncStatus } from '../lib/sync';
-import SignIn from './SignIn';
-import { Avatar, BrandMark, ErrorNote, Field, Notice, Screen, Toggle, TopBar, btnDark, btnPrimary, btnQuiet, card, chip, inputClass } from '../ui';
+import { Avatar, BrandMark, ErrorNote, Field, Screen, Toggle, btnDark, btnPrimary, btnQuiet, card, chip, inputClass } from '../ui';
 
 interface DraftService {
   key: string;
@@ -26,16 +24,13 @@ interface DraftStaff {
   pin: string;
 }
 
-export default function Setup() {
+export default function Setup({ initialName = '' }: { initialName?: string }) {
   const { t } = useTranslation();
   const [step, setStep] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  // An owner who already has a salon signs in and it arrives by sync, replacing this screen.
-  const [restoring, setRestoring] = useState(false);
-  const sync = useSyncStatus();
 
-  const [salonName, setSalonName] = useState('');
+  const [salonName, setSalonName] = useState(initialName);
   const [lang, setLangState] = useState<Lang>(currentLang());
   const [ownerPin, setOwnerPin] = useState('');
   const [services, setServices] = useState<DraftService[]>(() =>
@@ -158,29 +153,6 @@ export default function Setup() {
     });
   }
 
-  if (restoring) {
-    // Signed in and a sync has finished, yet this screen is still showing: the account has no salon.
-    const nothingFound = sync.email !== null && sync.state === 'idle' && sync.lastSyncedAt !== null;
-    return (
-      <Screen>
-        <TopBar title={t('online.restoreTitle')} backLabel={t('common.back')} onBack={() => setRestoring(false)} />
-        {sync.email === null ? (
-          <SignIn />
-        ) : nothingFound ? (
-          <Notice tone="warn" role="status">
-            {t('online.noSalon')}
-          </Notice>
-        ) : sync.state === 'error' ? (
-          <ErrorNote text={sync.error} />
-        ) : (
-          <p className="px-1 text-muted" role="status">
-            {t('online.restoring')}
-          </p>
-        )}
-      </Screen>
-    );
-  }
-
   return (
     <Screen>
       <header className="mb-6">
@@ -238,15 +210,6 @@ export default function Setup() {
                 onChange={(e) => setOwnerPin(e.target.value.replace(/\D/g, ''))}
               />
             </Field>
-            {sync.available && (
-              <button
-                type="button"
-                className="flex min-h-11 w-full items-center justify-center text-sm font-semibold text-brand"
-                onClick={() => setRestoring(true)}
-              >
-                {t('online.haveSalon')}
-              </button>
-            )}
           </>
         )}
 

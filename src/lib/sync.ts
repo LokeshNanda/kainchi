@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { db, remoteWrite, setLocalChangeListener, SYNCED_TABLES, type SyncedTable } from '../db';
+import { isUsable, licenseState, localToday, type Account } from './license';
 import { supabase } from './supabase';
 
 /**
@@ -115,6 +116,31 @@ export interface SyncStatus {
   pending: number;
   lastSyncedAt: string | null;
   error: string | null;
+  /**
+   * Role and licence of the signed-in owner, as last heard from the server.
+   * Kept across restarts so the licence still applies with no network.
+   * Null until the server has answered once on this device.
+   */
+  account: Account | null;
+  /** A sync has finished, well or badly, since the app started or the owner signed in. */
+  ready: boolean;
+}
+
+const ACCOUNT_KEY = 'kainchi.account';
+
+function savedAccount(): Account | null {
+  try {
+    return JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? 'null') as Account | null;
+  } catch {
+    return null;
+  }
+}
+
+/** Who is signed in, whether they are an admin, and their licence. */
+export async function fetchAccount(): Promise<Account> {
+  const { data, error } = await supabase!.rpc('my_account');
+  if (error) throw new Error(error.message);
+  return data as Account;
 }
 
 let status: SyncStatus = {
@@ -124,6 +150,8 @@ let status: SyncStatus = {
   pending: 0,
   lastSyncedAt: localStorage.getItem('kainchi.sync.last'),
   error: null,
+  account: savedAccount(),
+  ready: false,
 };
 const listeners = new Set<() => void>();
 
@@ -244,17 +272,29 @@ export function syncNow(): Promise<void> {
       again = false;
       setStatus({ state: 'syncing' });
       try {
-        const salonId = await resolveSalonId();
-        if (salonId) {
-          // The salon goes first: every other row points at it.
-          for (const table of SYNCED_TABLES) await push(table);
+        const account = await fetchAccount();
+        localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
+        setStatus({ account });
+        // Without a licence there is no salon on the server to sync with.
+        const salonId = account.license ? await resolveSalonId() : null;
+        if (salonId && account.license) {
+          // The server refuses writes for an unusable licence, so do not queue up failures.
+          if (isUsable(licenseState(account.license, localToday()))) {
+            // The salon goes first: every other row points at it.
+            for (const table of SYNCED_TABLES) await push(table);
+          }
           for (const table of SYNCED_TABLES) await pull(table, salonId);
         }
         const lastSyncedAt = new Date().toISOString();
         localStorage.setItem('kainchi.sync.last', lastSyncedAt);
-        setStatus({ state: 'idle', error: null, lastSyncedAt, pending: await countPending() });
+        setStatus({ state: 'idle', error: null, lastSyncedAt, pending: await countPending(), ready: true });
       } catch (err) {
-        setStatus({ state: 'error', error: err instanceof Error ? err.message : String(err), pending: await countPending() });
+        setStatus({
+          state: 'error',
+          error: err instanceof Error ? err.message : String(err),
+          pending: await countPending(),
+          ready: true,
+        });
       }
     } while (again);
     running = null;
@@ -283,7 +323,9 @@ export function startSync(): void {
   supabase.auth.onAuthStateChange((_event, session) => {
     const email = session?.user.email ?? null;
     const changed = email !== status.email;
-    setStatus({ email });
+    // A different person signing in must not inherit the last person's licence.
+    const stale = email !== null && status.account !== null && status.account.email !== email.toLowerCase();
+    setStatus({ email, ...(changed && { ready: false }), ...(stale && { account: null }) });
     // Supabase asks that no other Supabase call is awaited inside this callback.
     if (email && changed) setTimeout(() => void syncNow(), 0);
   });
@@ -304,7 +346,8 @@ export function startSync(): void {
 export async function sendSignInLink(email: string): Promise<string | null> {
   const { error } = await supabase!.auth.signInWithOtp({
     email: email.trim(),
-    options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL },
+    // Back to the page the link was asked from: the app, or the admin page.
+    options: { emailRedirectTo: window.location.origin + window.location.pathname },
   });
   return error ? error.message : null;
 }

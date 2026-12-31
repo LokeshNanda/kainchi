@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CloudCheck, CloudOff, CloudUpload, Copy, LogOut, RefreshCw, Share2 } from 'lucide-react';
+import { CloudCheck, CloudOff, CloudUpload, Copy, LogOut, RefreshCw, Share2, ShieldCheck } from 'lucide-react';
 import type { Salon } from '../db';
+import { toLocalDate } from '../lib/businessDate';
 import { customerLink, signOut, syncNow, useSyncStatus } from '../lib/sync';
 import { Notice, SectionTitle, btnQuiet, btnSecondary, card } from '../ui';
 import QrCode from './QrCode';
@@ -25,6 +26,7 @@ export default function Online({ salon }: { salon: Salon }) {
     );
   }
 
+  const license = status.account?.license;
   const link = salon.publicSlug ? customerLink(salon.publicSlug) : null;
   const StateIcon = status.state === 'error' ? CloudOff : status.pending > 0 ? CloudUpload : CloudCheck;
   const stateText =
@@ -41,6 +43,14 @@ export default function Online({ salon }: { salon: Salon }) {
       <section className={`${card} p-4`}>
         <p className="text-sm text-muted">{t('online.signedInAs')}</p>
         <p className="truncate text-lg font-semibold">{status.email}</p>
+        {license && (
+          <p className="mt-1 text-sm text-muted">
+            {t('access.plan')}: {license.plan === 'paid' ? t('access.planPaid') : t('access.planTrial')} ·{' '}
+            {license.validUntil
+              ? t('access.validUntil', { date: toLocalDate(license.validUntil).toLocaleDateString() })
+              : t('access.noEndDate')}
+          </p>
+        )}
         <div className="mt-3 flex items-start gap-3 rounded-2xl bg-canvas p-3">
           <StateIcon
             aria-hidden="true"
@@ -78,6 +88,16 @@ export default function Online({ salon }: { salon: Salon }) {
           </button>
         </div>
       </section>
+
+      {status.account?.isAdmin && (
+        <a
+          href={`${import.meta.env.BASE_URL}admin`}
+          className={`${card} flex items-center gap-3 p-4 font-semibold text-brand`}
+        >
+          <ShieldCheck aria-hidden="true" className="h-5 w-5" />
+          {t('access.admin')}
+        </a>
+      )}
 
       {link && (
         <section>

@@ -20,8 +20,10 @@ import { currentLang, localName } from '../i18n';
 import { businessDate, shiftDate, toLocalDate } from '../lib/businessDate';
 import { latestClose, reopenDay } from '../lib/dayClose';
 import { formatRupees } from '../lib/money';
+import { licenseState, localToday } from '../lib/license';
 import { queueFor } from '../lib/queue';
-import { Avatar, BackButton, EmptyState, Hero, ModeIcon, Screen, SectionTitle, btnDark, btnQuiet, btnSecondary, card } from '../ui';
+import { useSyncStatus } from '../lib/sync';
+import { Avatar, BackButton, EmptyState, Hero, ModeIcon, Notice, Screen, SectionTitle, btnDark, btnQuiet, btnSecondary, card } from '../ui';
 import { cashDifferenceLabel } from './CloseDay';
 
 interface Props {
@@ -89,6 +91,20 @@ export default function OwnerToday(props: Props) {
     month: 'short',
   });
 
+  // The owner hears about a plan that is ending before the app stops, not after.
+  const license = useSyncStatus().account?.license;
+  const plan = license ? licenseState(license, localToday()) : null;
+  const planNotice =
+    plan?.kind === 'ending'
+      ? plan.daysLeft === 0
+        ? t('access.endingToday')
+        : t('access.ending', { count: plan.daysLeft })
+      : plan?.kind === 'grace'
+        ? plan.daysLeft === 0
+          ? t('access.graceToday')
+          : t('access.grace', { count: plan.daysLeft })
+        : null;
+
   const roundButton =
     'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface shadow-card ring-1 ring-ink/5 transition active:bg-canvas disabled:opacity-30';
   const topBilled = Math.max(1, ...staffRows.map((row) => row.billed));
@@ -102,6 +118,14 @@ export default function OwnerToday(props: Props) {
           <SettingsIcon aria-hidden="true" className="h-5 w-5" />
         </button>
       </header>
+
+      {planNotice && (
+        <div className="mb-4">
+          <Notice tone="warn" role="status">
+            {planNotice}
+          </Notice>
+        </div>
+      )}
 
       <div className="mb-4 flex items-center justify-between gap-3">
         <button

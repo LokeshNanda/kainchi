@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { db, type Bill, type Salon, type Staff } from './db';
 import { businessDate } from './lib/businessDate';
 import { hashPin, newSalt } from './lib/pin';
-import { startSync } from './lib/sync';
+import { isUsable, licenseState, localToday } from './lib/license';
+import { startSync, useSyncStatus } from './lib/sync';
+import { Checking, Locked, NotRegistered, Welcome } from './screens/Access';
 import Setup from './screens/Setup';
 import StaffTiles from './screens/StaffTiles';
 import PinPad from './screens/PinPad';
@@ -52,11 +54,28 @@ export default function App() {
   const { t } = useTranslation();
   const [view, setView] = useState<View>({ name: 'tiles' });
   useEffect(() => startSync(), []);
+  const sync = useSyncStatus();
   // undefined while loading, null when this device has no salon yet.
   const salon = useLiveQuery(async () => (await db.salon.toCollection().first()) ?? null);
 
   if (salon === undefined) {
     return <p className="p-6 text-muted">{t('common.loading')}</p>;
+  }
+  // With a server, salons are created by an admin: an owner signs in first and
+  // needs a usable licence. Without one (local development) the app is open.
+  if (sync.available) {
+    const license = sync.account?.license ?? null;
+    const usable = license === null || isUsable(licenseState(license, localToday()));
+    if (salon === null) {
+      if (!sync.email) return <Welcome />;
+      if (!sync.ready || (sync.state === 'error' && !sync.account)) return <Checking sync={sync} />;
+      if (!license) return <NotRegistered sync={sync} />;
+      if (!usable) return <Locked license={license} />;
+      return <Setup initialName={license.salonName} />;
+    }
+    // A salon already on this phone keeps working signed out or offline, on the licence last seen.
+    if (license && !usable) return <Locked license={license} />;
+    if (sync.email && sync.account && !license) return <NotRegistered sync={sync} />;
   }
   if (salon === null) {
     return <Setup />;

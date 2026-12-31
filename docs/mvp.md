@@ -17,7 +17,15 @@ Last updated 2026-12-31. Everything below runs on one device with no backend.
 | 7. Hindi, device enrolment, polish | Hindi is drafted and needs a native read. A second phone is added by signing in on it from the setup screen, which brings the salon down. There is no per-device enrol or revoke yet. |
 | 8. Pilot | Not started |
 
-### Phase 2 (queue)
+### Admin and licences
+
+Built after Phase 2. Whoever runs Kainchi registers each salon at `/admin`
+(owner email, plan, end date), can put it on hold, and can make other people
+admins. Owners sign in before setup, and the database refuses a salon without
+a usable licence. Admins cannot read a salon's bills or income. Payments are
+not built: the end date is set by hand when money is received.
+
+## Phase 2 (queue)
 
 | Feature | State |
 |---|---|

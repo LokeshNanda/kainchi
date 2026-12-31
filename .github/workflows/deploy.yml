@@ -36,13 +36,26 @@ jobs:
             exit 1
           fi
 
-      # Applies supabase/schema.sql, which is written to be safe to run on every deploy.
-      # Without the secret this is skipped and the file has to be run by hand.
+      # Applies supabase/schema.sql, which is written to be safe to run on every deploy,
+      # then makes sure the person who runs Kainchi can open the admin page.
+      # Without the database secret this is skipped and the file has to be run by hand.
       - name: Update the database
-        if: github.event_name != 'pull_request' && env.SUPABASE_DB_URL != ''
+        if: github.event_name != 'pull_request'
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: psql "$SUPABASE_DB_URL" --set ON_ERROR_STOP=1 --quiet --file supabase/schema.sql
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::warning::SUPABASE_DB_URL is not set, so the database was not updated."
+            exit 0
+          fi
+          psql "$SUPABASE_DB_URL" --set ON_ERROR_STOP=1 --quiet --file supabase/schema.sql
+          if [ -n "$ADMIN_EMAIL" ]; then
+            echo "select public.bootstrap_admin(:'email');" |
+              psql "$SUPABASE_DB_URL" --set ON_ERROR_STOP=1 --set email="$ADMIN_EMAIL" --quiet --output /dev/null
+          else
+            echo "::warning::ADMIN_EMAIL is not set, so no admin was added."
+          fi
 
       - run: npm run build
         env:
