@@ -4,13 +4,16 @@ import { useTranslation } from 'react-i18next';
 import { db, type Bill, type PaymentMode, type Salon, type Staff } from '../db';
 import { localName } from '../i18n';
 import { createBill } from '../lib/bills';
+import { businessDate } from '../lib/businessDate';
+import { isDayClosed } from '../lib/dayClose';
 import { formatRupees, parseRupees } from '../lib/money';
 
 interface Props {
   salon: Salon;
   staff: Staff;
   onSaved: (bill: Bill) => void;
-  onMyDay: () => void;
+  /** Omitted when the owner is entering on a staff member's behalf. */
+  onMyDay?: () => void;
   onExit: () => void;
 }
 
@@ -30,7 +33,9 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
   const overridePaise = overrideText === null ? null : parseRupees(overrideText);
   const overrideInvalid = overrideText !== null && overridePaise === null;
   const total = overridePaise ?? listedTotal;
-  const canPay = chosen.length > 0 && !overrideInvalid && !saving;
+  const today = businessDate(new Date(), salon.dayCutoffTime);
+  const dayClosed = useLiveQuery(() => isDayClosed(today), [today]) ?? false;
+  const canPay = chosen.length > 0 && !overrideInvalid && !saving && !dayClosed;
 
   function toggle(id: string) {
     setSelected((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
@@ -63,13 +68,17 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
           ‹ {t('entry.exit')}
         </button>
         <p className="truncate text-lg font-bold">{staff.name}</p>
-        <button
-          type="button"
-          className="rounded-full border border-stone-300 bg-white px-4 py-2 font-semibold"
-          onClick={onMyDay}
-        >
-          {t('entry.myDay')}
-        </button>
+{onMyDay ? (
+          <button
+            type="button"
+            className="rounded-full border border-stone-300 bg-white px-4 py-2 font-semibold"
+            onClick={onMyDay}
+          >
+            {t('entry.myDay')}
+          </button>
+        ) : (
+          <span className="w-16" />
+        )}
       </header>
 
       <main className="flex-1 overflow-y-auto px-4 pb-4">
@@ -119,6 +128,11 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
       </main>
 
       <footer className="space-y-3 border-t border-stone-200 bg-white p-4">
+        {dayClosed && (
+          <p role="alert" className="rounded-xl bg-amber-100 px-4 py-3 font-semibold text-amber-900">
+            {t('entry.dayClosed')}
+          </p>
+        )}
         <div className="flex items-center justify-between gap-3">
           <span className="text-lg text-stone-600">{t('entry.total')}</span>
           {overrideText === null ? (

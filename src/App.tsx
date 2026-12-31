@@ -12,6 +12,9 @@ import Saved from './screens/Saved';
 import MyDay from './screens/MyDay';
 import OwnerToday from './screens/OwnerToday';
 import CorrectEntry from './screens/CorrectEntry';
+import CloseDay from './screens/CloseDay';
+import Settings from './screens/Settings';
+import PickStaff from './screens/PickStaff';
 
 type View =
   | { name: 'tiles' }
@@ -21,7 +24,11 @@ type View =
   | { name: 'myday'; staff: Staff }
   | { name: 'ownerPin' }
   | { name: 'owner'; date: string }
-  | { name: 'correct'; bill: Bill; date: string };
+  | { name: 'correct'; bill: Bill; date: string }
+  | { name: 'close'; date: string }
+  | { name: 'settings' }
+  | { name: 'ownerPick' }
+  | { name: 'ownerEntry'; staff: Staff };
 
 /** Checks the owner PIN. A salon set up before owner PINs existed has none, so the first entry sets it. */
 async function verifyOwnerPin(salon: Salon, pin: string): Promise<boolean> {
@@ -45,6 +52,8 @@ export default function App() {
   if (salon === null) {
     return <Setup />;
   }
+  const today = () => businessDate(new Date(), salon.dayCutoffTime);
+  const ownerOnly = salon.entryMode === 'owner_only';
 
   switch (view.name) {
     case 'tiles':
@@ -61,7 +70,10 @@ export default function App() {
           title={view.staff.name}
           subtitle={t('pin.enter')}
           verify={async (pin) => (await hashPin(pin, view.staff.pinSalt)) === view.staff.pinHash}
-          onSuccess={() => setView({ name: 'entry', staff: view.staff })}
+          // When only the owner enters bills, staff sign in to look at their own day.
+          onSuccess={() =>
+            setView(ownerOnly ? { name: 'myday', staff: view.staff } : { name: 'entry', staff: view.staff })
+          }
           onBack={() => setView({ name: 'tiles' })}
         />
       );
@@ -85,7 +97,12 @@ export default function App() {
       );
     case 'myday':
       return (
-        <MyDay salon={salon} staff={view.staff} onBack={() => setView({ name: 'entry', staff: view.staff })} />
+        <MyDay
+          salon={salon}
+          staff={view.staff}
+          readOnly={ownerOnly}
+          onBack={() => setView(ownerOnly ? { name: 'tiles' } : { name: 'entry', staff: view.staff })}
+        />
       );
     case 'ownerPin':
       return (
@@ -93,7 +110,7 @@ export default function App() {
           title={t('counter.owner')}
           subtitle={salon.ownerPinHash ? t('pin.enter') : t('pin.choose')}
           verify={(pin) => verifyOwnerPin(salon, pin)}
-          onSuccess={() => setView({ name: 'owner', date: businessDate(new Date(), salon.dayCutoffTime) })}
+          onSuccess={() => setView({ name: 'owner', date: today() })}
           onBack={() => setView({ name: 'tiles' })}
         />
       );
@@ -104,12 +121,37 @@ export default function App() {
           date={view.date}
           onDate={(date) => setView({ name: 'owner', date })}
           onCorrect={(bill) => setView({ name: 'correct', bill, date: view.date })}
+          onNewEntry={() => setView({ name: 'ownerPick' })}
+          onCloseDay={() => setView({ name: 'close', date: view.date })}
+          onSettings={() => setView({ name: 'settings' })}
           onExit={() => setView({ name: 'tiles' })}
         />
       );
     case 'correct':
       return (
         <CorrectEntry salon={salon} bill={view.bill} onDone={() => setView({ name: 'owner', date: view.date })} />
+      );
+    case 'close':
+      return <CloseDay salon={salon} date={view.date} onDone={() => setView({ name: 'owner', date: view.date })} />;
+    case 'settings':
+      return <Settings salon={salon} onBack={() => setView({ name: 'owner', date: today() })} />;
+    case 'ownerPick':
+      return (
+        <PickStaff
+          salon={salon}
+          onPick={(staff) => setView({ name: 'ownerEntry', staff })}
+          onBack={() => setView({ name: 'owner', date: today() })}
+        />
+      );
+    case 'ownerEntry':
+      // The owner enters a bill on a staff member's behalf and lands back on Today.
+      return (
+        <NewEntry
+          salon={salon}
+          staff={view.staff}
+          onSaved={() => setView({ name: 'owner', date: today() })}
+          onExit={() => setView({ name: 'owner', date: today() })}
+        />
       );
   }
 }

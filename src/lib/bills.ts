@@ -1,6 +1,15 @@
 import { db, getDeviceId, type Bill, type PaymentMode, type Salon, type Service, type Staff } from '../db';
 import { businessDate } from './businessDate';
 import { buildItems, scaleToTotal, sumCommission, sumPrice } from './commission';
+import { isDayClosed } from './dayClose';
+
+/** Thrown when an entry is added to, or changed on, a day the owner has closed. */
+export class DayClosedError extends Error {
+  constructor() {
+    super('This day is closed');
+    this.name = 'DayClosedError';
+  }
+}
 
 /** Staff can undo their own entry for this long. After that only the owner can correct it. */
 export const UNDO_WINDOW_MS = 2 * 60 * 1000;
@@ -47,7 +56,10 @@ export async function createBill(input: NewBillInput): Promise<Bill> {
     cancelledAt: null,
     items,
   };
-  await db.bills.add(bill);
+  await db.transaction('rw', db.bills, db.dayCloses, async () => {
+    if (await isDayClosed(bill.businessDate)) throw new DayClosedError();
+    await db.bills.add(bill);
+  });
   return bill;
 }
 
@@ -66,9 +78,10 @@ export function canUndo(bill: Bill, staffId: string, now: Date = new Date()): bo
  * cancelled, never deleted. Returns false if it can no longer be undone.
  */
 export async function undoBill(billId: string, staffId: string, now: Date = new Date()): Promise<boolean> {
-  return db.transaction('rw', db.bills, async () => {
+  return db.transaction('rw', db.bills, db.dayCloses, async () => {
     const bill = await db.bills.get(billId);
     if (!bill || !canUndo(bill, staffId, now)) return false;
+    if (await isDayClosed(bill.businessDate)) return false;
     await db.bills.update(billId, {
       status: 'cancelled',
       cancelledBy: staffId,
@@ -85,9 +98,10 @@ export const OWNER = 'owner';
 
 /** Owner cancels an entry. The bill is kept and marked cancelled. Returns false if it was not active. */
 export async function cancelBill(billId: string, reason: string, now: Date = new Date()): Promise<boolean> {
-  return db.transaction('rw', db.bills, async () => {
+  return db.transaction('rw', db.bills, db.dayCloses, async () => {
     const bill = await db.bills.get(billId);
     if (!bill || bill.status !== 'active') return false;
+    if (await isDayClosed(bill.businessDate)) return false;
     await db.bills.update(billId, {
       status: 'cancelled',
       cancelledBy: OWNER,
@@ -152,9 +166,10 @@ export async function correctBill(input: CorrectionInput): Promise<Bill> {
     items,
   };
 
-  await db.transaction('rw', db.bills, async () => {
+  await db.transaction('rw', db.bills, db.dayCloses, async () => {
     const current = await db.bills.get(original.id);
     if (!current || current.status !== 'active') throw new Error('This entry can no longer be corrected');
+    if (await isDayClosed(original.businessDate)) throw new DayClosedError();
     await db.bills.update(original.id, {
       status: 'cancelled',
       cancelledBy: OWNER,

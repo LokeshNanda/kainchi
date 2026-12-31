@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { db, type CommissionType, type Lang, type Salon, type Service, type Staff } from '../db';
 import { currentLang, setLang } from '../i18n';
+import { parseCommissionInput } from '../lib/commission';
 import { parseRupees } from '../lib/money';
 import { hashPin, isValidPin, newSalt } from '../lib/pin';
 import { PRESET_SERVICES } from '../lib/presets';
@@ -23,18 +24,6 @@ interface DraftStaff {
 
 const inputClass =
   'w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20';
-
-/** Returns the commission value in storage units, or null if the typed text is not valid. */
-function parseCommission(type: CommissionType, text: string): number | null {
-  if (type === 'none') return 0;
-  if (type === 'percent') {
-    if (!/^\d+(\.\d{1,2})?$/.test(text.trim())) return null;
-    const percent = parseFloat(text);
-    return percent > 0 && percent <= 100 ? Math.round(percent * 100) : null;
-  }
-  const paise = parseRupees(text);
-  return paise !== null && paise > 0 ? paise : null;
-}
 
 export default function Setup() {
   const { t } = useTranslation();
@@ -81,7 +70,7 @@ export default function Setup() {
         chosenServices.length > 0 && chosenServices.every((s) => s.name.trim() && parseRupees(s.price) !== null);
       if (!ok) return t('setup.errServices');
     }
-    if (current === 3 && parseCommission(payType, payValue) === null) {
+    if (current === 3 && parseCommissionInput(payType, payValue) === null) {
       return payType === 'percent' ? t('setup.errPercent') : t('setup.errFixed');
     }
     if (current === 4 && staff.length === 0) return t('setup.errNoStaff');
@@ -110,7 +99,7 @@ export default function Setup() {
     setSaving(true);
 
     const now = new Date().toISOString();
-    const commissionValue = parseCommission(payType, payValue) ?? 0;
+    const commissionValue = parseCommissionInput(payType, payValue) ?? 0;
     const ownerPinSalt = newSalt();
     const ownerPinHash = await hashPin(ownerPin, ownerPinSalt);
     const salon: Salon = {

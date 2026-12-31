@@ -87,11 +87,30 @@ export interface Bill {
   items: BillItem[];
 }
 
+/**
+ * One closing of a business day. Rows are only ever added: closing again
+ * after a reopen adds a new row, and the latest row for a date decides
+ * whether that day is closed.
+ */
+export interface DayClose {
+  id: string;
+  salonId: string;
+  businessDate: string;
+  expectedCashPaise: number;
+  countedCashPaise: number;
+  upiTotalPaise: number;
+  note: string;
+  closedAt: string;
+  reopenedAt: string | null;
+  syncedAt: string | null;
+}
+
 export const db = new Dexie('kainchi') as Dexie & {
   salon: EntityTable<Salon, 'id'>;
   staff: EntityTable<Staff, 'id'>;
   services: EntityTable<Service, 'id'>;
   bills: EntityTable<Bill, 'id'>;
+  dayCloses: EntityTable<DayClose, 'id'>;
 };
 
 db.version(1).stores({
@@ -99,6 +118,10 @@ db.version(1).stores({
   staff: 'id, salonId',
   services: 'id, salonId',
   bills: 'id, businessDate, [staffId+businessDate]',
+});
+
+db.version(2).stores({
+  dayCloses: 'id, businessDate',
 });
 
 const DEVICE_KEY = 'kainchi.deviceId';

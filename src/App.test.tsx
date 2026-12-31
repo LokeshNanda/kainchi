@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import './i18n';
 import App from './App';
 import { db } from './db';
-import { undoBill, UNDO_WINDOW_MS } from './lib/bills';
+import { cancelBill, createBill, DayClosedError, undoBill, UNDO_WINDOW_MS } from './lib/bills';
+import { closeDay } from './lib/dayClose';
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -32,6 +33,20 @@ async function signIn(user: User, pin = '1234') {
   // Wait for the tiles first: the setup screen also has a "Remove Imran" button.
   await screen.findByText('Who are you?', {}, { timeout: 4000 });
   await user.click(await screen.findByRole('button', { name: 'Imran' }));
+  for (const digit of pin) await user.click(screen.getByRole('button', { name: digit }));
+}
+
+/** Imran records one Rs 100 cash haircut, and the app returns to the tiles. */
+async function recordHaircut(user: User) {
+  await signIn(user);
+  await user.click(await screen.findByRole('button', { name: 'Haircut ₹100' }));
+  await user.click(screen.getByRole('button', { name: 'Cash' }));
+  await screen.findByText('Who are you?', {}, { timeout: 4000 });
+}
+
+async function openOwner(user: User, pin = '0000') {
+  await screen.findByText('Who are you?', {}, { timeout: 4000 });
+  await user.click(screen.getByRole('button', { name: 'Owner' }));
   for (const digit of pin) await user.click(screen.getByRole('button', { name: digit }));
 }
 
@@ -259,5 +274,190 @@ describe('owner screens', () => {
     const bills = await db.bills.toArray();
     expect(bills).toHaveLength(1);
     expect(bills[0]).toMatchObject({ status: 'cancelled', cancelledBy: 'owner', cancelReason: 'Entered twice' });
+  });
+});
+
+describe('closing the day', () => {
+  it('records the cash tally, locks the day, and unlocks it on reopen', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await recordHaircut(user);
+    await openOwner(user);
+
+    await user.click(await screen.findByRole('button', { name: 'Close the day' }));
+    await waitFor(() => expect(screen.getByTestId('close-expected')).toHaveTextContent('₹100'));
+    await user.type(screen.getByLabelText(/Cash counted/), '80');
+    expect(screen.getByTestId('close-difference')).toHaveTextContent('Short by ₹20');
+    await user.type(screen.getByLabelText('Note (optional)'), 'Gave change from the drawer');
+    await user.click(screen.getByRole('button', { name: 'Close the day' }));
+
+    expect(await screen.findByText('Day closed')).toBeInTheDocument();
+    expect(screen.getByTestId('closed-difference')).toHaveTextContent('Short by ₹20');
+    const closes = await db.dayCloses.toArray();
+    expect(closes).toHaveLength(1);
+    expect(closes[0]).toMatchObject({
+      expectedCashPaise: 10000,
+      countedCashPaise: 8000,
+      upiTotalPaise: 0,
+      note: 'Gave change from the drawer',
+      reopenedAt: null,
+    });
+
+    // Locked: the entry cannot be opened, and the counter refuses new bills.
+    expect(screen.queryByRole('button', { name: 'Haircut ₹100' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ New entry' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Exit/ }));
+    await signIn(user);
+    await user.click(await screen.findByRole('button', { name: 'Haircut ₹100' }));
+    expect(await screen.findByText('Today is closed. Ask the owner to reopen it.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cash' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: /Exit/ }));
+
+    // Reopening takes two taps and makes entries correctable again.
+    await openOwner(user);
+    await user.click(await screen.findByRole('button', { name: 'Reopen day' }));
+    await user.click(screen.getByRole('button', { name: 'Tap again to reopen' }));
+    expect(await screen.findByRole('button', { name: 'Haircut ₹100' })).toBeInTheDocument();
+    expect((await db.dayCloses.toArray())[0].reopenedAt).not.toBeNull();
+    expect(await db.bills.count()).toBe(1);
+  });
+
+  it('refuses to add a bill to a closed day even if the screen is bypassed', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await recordHaircut(user);
+    const [salon] = await db.salon.toArray();
+    const [bill] = await db.bills.toArray();
+    const staff = (await db.staff.get(bill.staffId))!;
+    const services = await db.services.toArray();
+    await closeDay({ salon, businessDate: bill.businessDate, countedCashPaise: 10000, note: '' });
+
+    await expect(createBill({ salon, staff, services: [services[0]], paymentMode: 'cash' })).rejects.toThrow(
+      DayClosedError,
+    );
+    expect(await cancelBill(bill.id, 'test')).toBe(false);
+    expect(await db.bills.count()).toBe(1);
+  });
+});
+
+describe('settings', () => {
+  async function openSettings(user: User) {
+    await openOwner(user);
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
+  }
+
+  /** Goes from the settings list back to the name tiles. */
+  async function leaveSettings(user: User) {
+    // Wait for the list: an edit form has its own Back button while it is still saving.
+    await screen.findByRole('tab', { name: 'Salon' });
+    await user.click(screen.getByRole('button', { name: /Back/ }));
+    await user.click(await screen.findByRole('button', { name: /Exit/ }));
+  }
+
+  it('changes a price and a staff commission rate, and new bills use them', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await openSettings(user);
+
+    await user.click(await screen.findByRole('button', { name: /Haircut ₹100/ }));
+    const price = screen.getByLabelText('Price (₹)');
+    await user.clear(price);
+    await user.type(price, '120');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await user.click(await screen.findByRole('tab', { name: 'Staff' }));
+    await user.click(await screen.findByRole('button', { name: /Imran/ }));
+    const percent = screen.getByLabelText('Percent of each bill');
+    expect(percent).toHaveValue('40');
+    await user.clear(percent);
+    await user.type(percent, '50');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await leaveSettings(user);
+
+    await signIn(user);
+    await user.click(await screen.findByRole('button', { name: 'Haircut ₹120' }));
+    await user.click(screen.getByRole('button', { name: 'Cash' }));
+    await waitFor(async () => expect(await db.bills.count()).toBe(1));
+    expect((await db.bills.toArray())[0]).toMatchObject({ totalPaise: 12000, commissionPaise: 6000 });
+  });
+
+  it('gives a service its own commission that replaces the staff rate', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await openSettings(user);
+
+    await user.click(await screen.findByRole('button', { name: /Facial ₹300/ }));
+    await user.selectOptions(screen.getByLabelText('Commission'), 'fixed_per_service');
+    await user.type(screen.getByLabelText('Rupees per service'), '50');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await leaveSettings(user);
+
+    await signIn(user);
+    await user.click(await screen.findByRole('button', { name: 'Facial ₹300' }));
+    await user.click(screen.getByRole('button', { name: 'Haircut ₹100' }));
+    await user.click(screen.getByRole('button', { name: 'UPI' }));
+    await waitFor(async () => expect(await db.bills.count()).toBe(1));
+    // Rs 50 fixed for the facial, plus 40% of the Rs 100 haircut.
+    expect((await db.bills.toArray())[0]).toMatchObject({ totalPaise: 40000, commissionPaise: 9000 });
+  });
+
+  it('adds a staff member who can then sign in, and hides one who has left', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await openSettings(user);
+    await user.click(await screen.findByRole('tab', { name: 'Staff' }));
+
+    await user.click(await screen.findByRole('button', { name: '+ Add staff' }));
+    await user.type(screen.getByLabelText('Name'), 'Arif');
+    await user.type(screen.getByLabelText('4-digit PIN'), '4321');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await user.click(await screen.findByRole('button', { name: /Sameer/ }));
+    await user.click(screen.getByLabelText('Working here'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await leaveSettings(user);
+
+    await screen.findByText('Who are you?');
+    await user.click(await screen.findByRole('button', { name: 'Arif' }));
+    expect(screen.queryByRole('button', { name: 'Sameer' })).not.toBeInTheDocument();
+    for (const digit of '4321') await user.click(screen.getByRole('button', { name: digit }));
+    expect(await screen.findByText('Tap the services done')).toBeInTheDocument();
+    const arif = (await db.staff.toArray()).find((s) => s.name === 'Arif')!;
+    expect(arif).toMatchObject({ commissionType: 'percent', commissionValue: 4000, active: true });
+  });
+
+  it('in owner-only mode, staff can only view and the owner enters bills for them', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await openSettings(user);
+    await user.click(await screen.findByRole('tab', { name: 'Salon' }));
+    await user.click(screen.getByRole('radio', { name: 'Only the owner' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Back/ }));
+
+    await user.click(await screen.findByRole('button', { name: '+ New entry' }));
+    await user.click(await screen.findByRole('button', { name: 'Sameer' }));
+    await user.click(await screen.findByRole('button', { name: 'Shave ₹50' }));
+    await user.click(screen.getByRole('button', { name: 'Cash' }));
+    await waitFor(() => expect(screen.getByTestId('owner-total')).toHaveTextContent('₹50'));
+    const sameer = (await db.staff.toArray()).find((s) => s.name === 'Sameer')!;
+    expect((await db.bills.toArray())[0]).toMatchObject({ staffId: sameer.id, totalPaise: 5000 });
+    await user.click(screen.getByRole('button', { name: /Exit/ }));
+
+    // Staff land on their own day, with no way to add or undo.
+    await screen.findByText('Who are you?');
+    await user.click(await screen.findByRole('button', { name: 'Sameer' }));
+    for (const digit of '5678') await user.click(screen.getByRole('button', { name: digit }));
+    expect(await screen.findByText('My commission')).toBeInTheDocument();
+    expect(await screen.findByText('Shave')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Tap the services done')).not.toBeInTheDocument();
   });
 });

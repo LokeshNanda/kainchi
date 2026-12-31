@@ -5,15 +5,18 @@ import { db, type Salon, type Staff } from '../db';
 import { localName } from '../i18n';
 import { canUndo, undoBill } from '../lib/bills';
 import { businessDate } from '../lib/businessDate';
+import { isDayClosed } from '../lib/dayClose';
 import { formatRupees } from '../lib/money';
 
 interface Props {
   salon: Salon;
   staff: Staff;
+  /** True when only the owner enters bills, so staff can look but not undo. */
+  readOnly?: boolean;
   onBack: () => void;
 }
 
-export default function MyDay({ salon, staff, onBack }: Props) {
+export default function MyDay({ salon, staff, readOnly = false, onBack }: Props) {
   const { t } = useTranslation();
   // Re-render periodically so the Undo button disappears when its window closes.
   const [now, setNow] = useState(() => new Date());
@@ -30,6 +33,9 @@ export default function MyDay({ salon, staff, onBack }: Props) {
     },
     [staff.id, today],
   );
+
+  const dayClosed = useLiveQuery(() => isDayClosed(today), [today]) ?? false;
+  const locked = readOnly || dayClosed;
 
   const active = (bills ?? []).filter((b) => b.status === 'active');
   const billed = active.reduce((sum, b) => sum + b.totalPaise, 0);
@@ -71,7 +77,7 @@ export default function MyDay({ salon, staff, onBack }: Props) {
                 <span className="text-sm font-semibold text-stone-500">{t('myDay.cancelled')}</span>
               ) : (
                 <>
-                  {canUndo(bill, staff.id, now) && (
+                  {!locked && canUndo(bill, staff.id, now) && (
                     <button
                       type="button"
                       className="rounded-lg border border-stone-300 px-3 py-2 font-semibold text-red-700"

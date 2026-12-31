@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
 import { db, type Bill, type Salon } from '../db';
 import { currentLang, localName } from '../i18n';
 import { businessDate, shiftDate, toLocalDate } from '../lib/businessDate';
+import { latestClose, reopenDay } from '../lib/dayClose';
 import { formatRupees } from '../lib/money';
+import { cashDifferenceLabel } from './CloseDay';
 
 interface Props {
   salon: Salon;
@@ -11,10 +14,14 @@ interface Props {
   date: string;
   onDate: (date: string) => void;
   onCorrect: (bill: Bill) => void;
+  onNewEntry: () => void;
+  onCloseDay: () => void;
+  onSettings: () => void;
   onExit: () => void;
 }
 
-export default function OwnerToday({ salon, date, onDate, onCorrect, onExit }: Props) {
+export default function OwnerToday(props: Props) {
+  const { salon, date, onDate, onCorrect, onExit } = props;
   const { t } = useTranslation();
   const today = businessDate(new Date(), salon.dayCutoffTime);
   const isToday = date === today;
@@ -28,6 +35,11 @@ export default function OwnerToday({ salon, date, onDate, onCorrect, onExit }: P
   );
   // Includes inactive staff, who may still have entries on past days.
   const staff = useLiveQuery(() => db.staff.where('salonId').equals(salon.id).sortBy('sortOrder'), [salon.id]);
+
+  // null once loaded and never closed, so "still loading" and "open" are told apart.
+  const close = useLiveQuery(async () => (await latestClose(date)) ?? null, [date]);
+  const closed = close != null && close.reopenedAt === null;
+  const [confirmReopen, setConfirmReopen] = useState(false);
 
   const active = (bills ?? []).filter((b) => b.status === 'active');
   const sum = (rows: Bill[], pick: (b: Bill) => number) => rows.reduce((total, b) => total + pick(b), 0);
@@ -61,7 +73,14 @@ export default function OwnerToday({ salon, date, onDate, onCorrect, onExit }: P
         <button type="button" className="py-2 text-lg font-semibold text-teal-800" onClick={onExit}>
           ‹ {t('entry.exit')}
         </button>
-        <p className="truncate font-semibold text-stone-600">{salon.name}</p>
+        <p className="min-w-0 flex-1 truncate text-center font-semibold text-stone-600">{salon.name}</p>
+        <button
+          type="button"
+          className="rounded-full border border-stone-300 bg-white px-4 py-2 font-semibold"
+          onClick={props.onSettings}
+        >
+          {t('owner.settings')}
+        </button>
       </header>
 
       <div className="mb-4 flex items-center justify-between">
@@ -99,6 +118,53 @@ export default function OwnerToday({ salon, date, onDate, onCorrect, onExit }: P
           <Tile label={t('owner.customers')} value={String(active.length)} testId="owner-customers" />
         </dl>
       </section>
+
+      {closed ? (
+        <section className="mb-5 rounded-2xl border-2 border-stone-300 bg-white p-4">
+          <h2 className="text-lg font-bold">{t('owner.closed')}</h2>
+          <p className="text-stone-700">
+            {t('close.countedShort')}: {formatRupees(close.countedCashPaise)} ·{' '}
+            <span data-testid="closed-difference">
+              {cashDifferenceLabel(t, close.expectedCashPaise, close.countedCashPaise)}
+            </span>
+          </p>
+          {close.note && <p className="text-stone-600">{close.note}</p>}
+          <button
+            type="button"
+            className="mt-3 rounded-xl border-2 border-stone-300 px-4 py-2 font-semibold text-stone-700"
+            onClick={() => {
+              if (!confirmReopen) return setConfirmReopen(true);
+              setConfirmReopen(false);
+              void reopenDay(date);
+            }}
+          >
+            {confirmReopen ? t('owner.reopenConfirm') : t('owner.reopen')}
+          </button>
+        </section>
+      ) : (
+        close !== undefined && (
+          <div className="mb-5 grid grid-cols-2 gap-3">
+            {isToday ? (
+              <button
+                type="button"
+                className="rounded-xl bg-stone-800 py-3 font-semibold text-white"
+                onClick={props.onNewEntry}
+              >
+                + {t('owner.newEntry')}
+              </button>
+            ) : (
+              <span />
+            )}
+            <button
+              type="button"
+              className="rounded-xl border-2 border-teal-700 bg-white py-3 font-semibold text-teal-800"
+              onClick={props.onCloseDay}
+            >
+              {t('owner.closeDay')}
+            </button>
+          </div>
+        )
+      )}
 
       <h2 className="mb-2 text-lg font-semibold">{t('owner.staffHeading')}</h2>
       <ul className="mb-5 space-y-2">
@@ -150,6 +216,14 @@ export default function OwnerToday({ salon, date, onDate, onCorrect, onExit }: P
                       ? `${t('owner.cancelled')}: ${bill.cancelReason}`
                       : t('owner.cancelled')}
                 </p>
+              </li>
+            );
+          }
+          if (closed) {
+            // A closed day is locked: entries are shown but cannot be opened for correction.
+            return (
+              <li key={bill.id} className="flex items-center gap-3 rounded-xl bg-white p-3 shadow-sm">
+                {details}
               </li>
             );
           }

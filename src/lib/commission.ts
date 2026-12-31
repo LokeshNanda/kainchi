@@ -1,4 +1,5 @@
 import type { BillItem, CommissionType, Service, Staff } from '../db';
+import { parseRupees } from './money';
 
 export interface CommissionRule {
   type: CommissionType;
@@ -75,4 +76,25 @@ export function sumPrice(items: Pick<BillItem, 'pricePaise'>[]): number {
 
 export function sumCommission(items: Pick<BillItem, 'commissionPaise'>[]): number {
   return items.reduce((sum, item) => sum + item.commissionPaise, 0);
+}
+
+/**
+ * Reads a commission value typed by the owner: a percentage for percent,
+ * rupees for fixed_per_service. Returns storage units (basis points or
+ * paise), or null if the text is not valid.
+ */
+export function parseCommissionInput(type: CommissionType, text: string): number | null {
+  if (type === 'none') return 0;
+  if (type === 'percent') {
+    if (!/^\d+(\.\d{1,2})?$/.test(text.trim())) return null;
+    const percent = parseFloat(text);
+    return percent > 0 && percent <= 100 ? Math.round(percent * 100) : null;
+  }
+  const paise = parseRupees(text);
+  return paise !== null && paise > 0 ? paise : null;
+}
+
+/** The text to show in a commission input for a stored value. */
+export function commissionInputText(type: CommissionType, value: number): string {
+  return type === 'none' ? '' : String(value / 100);
 }
