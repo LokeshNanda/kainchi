@@ -1,21 +1,18 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
+import { Banknote, QrCode, Trash2 } from 'lucide-react';
 import { db, type Bill, type PaymentMode, type Salon } from '../db';
 import { localName } from '../i18n';
 import { cancelBill, correctBill } from '../lib/bills';
 import { formatRupees, parseRupees } from '../lib/money';
+import { Avatar, ErrorNote, Field, Screen, SectionTitle, TopBar, btnDanger, btnPrimary, btnQuiet, chip, inputClass } from '../ui';
 
 interface Props {
   salon: Salon;
   bill: Bill;
   onDone: () => void;
 }
-
-const chip = (on: boolean) =>
-  `rounded-xl border-2 px-4 py-3 text-left font-semibold ${
-    on ? 'border-teal-700 bg-teal-700 text-white' : 'border-stone-300 bg-white'
-  }`;
 
 export default function CorrectEntry({ salon, bill, onDone }: Props) {
   const { t } = useTranslation();
@@ -75,17 +72,12 @@ export default function CorrectEntry({ salon, bill, onDone }: Props) {
   }
 
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col p-4">
-      <header className="mb-4 flex items-center gap-3">
-        <button type="button" className="py-2 text-lg font-semibold text-teal-800" onClick={onDone}>
-          ‹ {t('common.back')}
-        </button>
-        <h1 className="text-xl font-bold">{t('correct.title')}</h1>
-      </header>
+    <Screen>
+      <TopBar title={t('correct.title')} backLabel={t('common.back')} onBack={onDone} />
 
-      <main className="flex-1 space-y-5">
+      <main className="flex-1 space-y-6">
         <section>
-          <h2 className="mb-2 font-semibold text-stone-600">{t('correct.staff')}</h2>
+          <SectionTitle>{t('correct.staff')}</SectionTitle>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('correct.staff')}>
             {staff?.map((s) => (
               <button
@@ -93,9 +85,10 @@ export default function CorrectEntry({ salon, bill, onDone }: Props) {
                 type="button"
                 role="radio"
                 aria-checked={staffId === s.id}
-                className={chip(staffId === s.id)}
+                className={`${chip(staffId === s.id)} flex items-center gap-2 py-2 pl-2`}
                 onClick={() => setStaffId(s.id)}
               >
+                <Avatar name={s.name} className="h-8 w-8 text-sm" />
                 {s.name}
               </button>
             ))}
@@ -103,7 +96,7 @@ export default function CorrectEntry({ salon, bill, onDone }: Props) {
         </section>
 
         <section>
-          <h2 className="mb-2 font-semibold text-stone-600">{t('correct.services')}</h2>
+          <SectionTitle>{t('correct.services')}</SectionTitle>
           <div className="grid grid-cols-2 gap-2">
             {services?.map((s) => {
               const on = selected.includes(s.id);
@@ -117,7 +110,7 @@ export default function CorrectEntry({ salon, bill, onDone }: Props) {
                   onClick={() => toggle(s.id)}
                 >
                   <span className="block leading-tight">{localName(s)}</span>
-                  <span className={`block text-sm ${on ? 'text-teal-100' : 'text-stone-500'}`}>
+                  <span className={`block text-sm tabular-nums ${on ? 'text-brass-bright' : 'text-muted'}`}>
                     {formatRupees(s.pricePaise)}
                   </span>
                 </button>
@@ -126,66 +119,55 @@ export default function CorrectEntry({ salon, bill, onDone }: Props) {
           </div>
         </section>
 
-        <label className="block">
-          <span className="mb-2 block font-semibold text-stone-600">{t('entry.amount')}</span>
+        <Field label={t('entry.amount')}>
           <input
-            className="w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-2xl font-bold"
+            className={`${inputClass} text-3xl font-semibold tracking-tight tabular-nums`}
             inputMode="decimal"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />
-        </label>
+        </Field>
 
         <section>
-          <h2 className="mb-2 font-semibold text-stone-600">{t('correct.payment')}</h2>
+          <SectionTitle>{t('correct.payment')}</SectionTitle>
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('correct.payment')}>
-            {(['cash', 'upi'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={paymentMode === mode}
-                className={`${chip(paymentMode === mode)} text-center text-lg`}
-                onClick={() => setPaymentMode(mode)}
-              >
-                {mode === 'cash' ? t('common.cash') : t('common.upi')}
-              </button>
-            ))}
+            {(['cash', 'upi'] as const).map((mode) => {
+              const Icon = mode === 'cash' ? Banknote : QrCode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={paymentMode === mode}
+                  className={`${chip(paymentMode === mode)} flex min-h-14 items-center justify-center gap-2 text-lg`}
+                  onClick={() => setPaymentMode(mode)}
+                >
+                  <Icon aria-hidden="true" className="h-5 w-5" />
+                  {mode === 'cash' ? t('common.cash') : t('common.upi')}
+                </button>
+              );
+            })}
           </div>
         </section>
 
-        {error && (
-          <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 font-medium text-red-800">
-            {error}
-          </p>
-        )}
+        {!cancelling && <ErrorNote text={error} />}
 
-        <button
-          type="button"
-          disabled={busy}
-          className="w-full rounded-xl bg-teal-700 py-4 text-lg font-semibold text-white disabled:opacity-60"
-          onClick={() => void save()}
-        >
+        <button type="button" disabled={busy} className={btnPrimary} onClick={() => void save()}>
           {t('correct.save')}
         </button>
       </main>
 
-      <footer className="mt-8 border-t border-stone-200 pt-4">
+      <footer className="mt-8 border-t border-line pt-4">
         {cancelling ? (
           <div className="space-y-3">
-            <label className="block">
-              <span className="mb-2 block font-semibold text-stone-600">{t('correct.reason')}</span>
-              <input
-                className="w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                autoFocus
-              />
-            </label>
+            <Field label={t('correct.reason')}>
+              <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+            </Field>
+            <ErrorNote text={error} />
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                className="rounded-xl border-2 border-stone-300 bg-white py-3 font-semibold"
+                className={btnQuiet}
                 onClick={() => {
                   setCancelling(false);
                   setError(null);
@@ -193,22 +175,22 @@ export default function CorrectEntry({ salon, bill, onDone }: Props) {
               >
                 {t('correct.keep')}
               </button>
-              <button
-                type="button"
-                disabled={busy}
-                className="rounded-xl bg-red-700 py-3 font-semibold text-white disabled:opacity-60"
-                onClick={() => void confirmCancel()}
-              >
+              <button type="button" disabled={busy} className={btnDanger} onClick={() => void confirmCancel()}>
                 {t('correct.confirmCancel')}
               </button>
             </div>
           </div>
         ) : (
-          <button type="button" className="py-2 font-semibold text-red-700" onClick={() => setCancelling(true)}>
+          <button
+            type="button"
+            className="flex min-h-11 items-center gap-2 px-1 font-semibold text-danger"
+            onClick={() => setCancelling(true)}
+          >
+            <Trash2 aria-hidden="true" className="h-4 w-4" />
             {t('correct.cancelEntry')}
           </button>
         )}
       </footer>
-    </div>
+    </Screen>
   );
 }

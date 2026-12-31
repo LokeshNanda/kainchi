@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
+import { ChevronRight } from 'lucide-react';
 import { db, type Salon, type Staff } from '../db';
+import { Avatar, Screen, TopBar, card } from '../ui';
 
 interface Props {
   salon: Salon;
@@ -17,24 +19,23 @@ export default function PickStaff({ salon, onPick, onBack }: Props) {
   );
 
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col p-4">
-      <button type="button" className="self-start py-2 text-lg font-semibold text-teal-800" onClick={onBack}>
-        ‹ {t('common.back')}
-      </button>
-      <h1 className="my-4 text-2xl font-bold">{t('owner.pickStaff')}</h1>
+    <Screen>
+      <TopBar title={t('owner.pickStaff')} backLabel={t('common.back')} onBack={onBack} />
       <ul className="space-y-3">
         {staff?.map((s) => (
           <li key={s.id}>
             <button
               type="button"
               onClick={() => onPick(s)}
-              className="w-full rounded-2xl bg-white p-5 text-left text-xl font-semibold shadow-sm active:bg-stone-100"
+              className={`${card} flex w-full items-center gap-4 p-4 text-left transition duration-150 active:scale-[0.98] active:bg-brand-soft`}
             >
-              {s.name}
+              <Avatar name={s.name} className="h-14 w-14 text-2xl" />
+              <span className="min-w-0 flex-1 truncate text-xl font-semibold">{s.name}</span>
+              <ChevronRight aria-hidden="true" className="h-5 w-5 text-faint" />
             </button>
           </li>
         ))}
       </ul>
-    </div>
+    </Screen>
   );
 }

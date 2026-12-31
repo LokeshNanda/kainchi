@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
+import { ChevronRight, Plus } from 'lucide-react';
 import { db, type CommissionType, type Salon, type Service, type Staff } from '../db';
 import { localName } from '../i18n';
 import { commissionInputText, parseCommissionInput } from '../lib/commission';
 import { formatRupees, parseRupees } from '../lib/money';
 import { hashPin, isValidPin, newSalt } from '../lib/pin';
+import { Avatar, ErrorNote, Field, Notice, Screen, Toggle, TopBar, btnPrimary, card, chip, inputClass, segment, segmentTrack } from '../ui';
 
 interface Props {
   salon: Salon;
@@ -14,9 +16,7 @@ interface Props {
 
 type Tab = 'services' | 'staff' | 'salon';
 
-const inputClass =
-  'w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20';
-const primaryButton = 'w-full rounded-xl bg-teal-700 py-4 text-lg font-semibold text-white disabled:opacity-60';
+const rowClass = `${card} flex w-full items-center gap-3 p-4 text-left transition duration-150 active:scale-[0.98] active:bg-brand-soft`;
 
 export default function Settings({ salon, onBack }: Props) {
   const { t } = useTranslation();
@@ -50,7 +50,7 @@ export default function Settings({ salon, onBack }: Props) {
 
   return (
     <Page title={t('owner.settings')} onBack={onBack}>
-      <div className="mb-4 grid grid-cols-3 gap-2" role="tablist">
+      <div className={`${segmentTrack} mb-5 grid-cols-3`} role="tablist">
         {(['services', 'staff', 'salon'] as const).map((name) => (
           <button
             key={name}
@@ -58,9 +58,7 @@ export default function Settings({ salon, onBack }: Props) {
             role="tab"
             aria-selected={tab === name}
             onClick={() => setTab(name)}
-            className={`rounded-xl border-2 py-3 font-semibold ${
-              tab === name ? 'border-teal-700 bg-teal-700 text-white' : 'border-stone-300 bg-white'
-            }`}
+            className={segment(tab === name)}
           >
             {t(`settings.${name}`)}
           </button>
@@ -69,19 +67,24 @@ export default function Settings({ salon, onBack }: Props) {
 
       {tab === 'services' && (
         <>
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {services?.map((s) => (
               <li key={s.id}>
                 <button
                   type="button"
                   onClick={() => setEditService(s)}
-                  className="flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left shadow-sm"
+                  className={rowClass}
                 >
-                  <span className={`min-w-0 flex-1 truncate text-lg font-semibold ${s.active ? '' : 'text-stone-400'}`}>
+                  <span className={`min-w-0 flex-1 truncate text-lg font-semibold ${s.active ? '' : 'text-faint'}`}>
                     {localName(s)}
                   </span>
-                  {!s.active && <span className="text-sm text-stone-500">{t('settings.hidden')}</span>}
-                  <span className="text-lg font-bold">{formatRupees(s.pricePaise)}</span>
+                  {!s.active && (
+                    <span className="rounded-full bg-ink/6 px-2.5 py-1 text-xs font-semibold text-muted">
+                      {t('settings.hidden')}
+                    </span>
+                  )}
+                  <span className="text-lg font-semibold tabular-nums text-brand">{formatRupees(s.pricePaise)}</span>
+                  <ChevronRight aria-hidden="true" className="h-5 w-5 text-faint" />
                 </button>
               </li>
             ))}
@@ -92,20 +95,22 @@ export default function Settings({ salon, onBack }: Props) {
 
       {tab === 'staff' && (
         <>
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {staff?.map((s) => (
               <li key={s.id}>
                 <button
                   type="button"
                   onClick={() => setEditStaff(s)}
-                  className="flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left shadow-sm"
+                  className={rowClass}
                 >
-                  <span className={`min-w-0 flex-1 truncate text-lg font-semibold ${s.active ? '' : 'text-stone-400'}`}>
+                  <Avatar name={s.name} className={`h-11 w-11 text-lg ${s.active ? '' : 'opacity-40 grayscale'}`} />
+                  <span className={`min-w-0 flex-1 truncate text-lg font-semibold ${s.active ? '' : 'text-faint'}`}>
                     {s.name}
                   </span>
-                  <span className="text-sm text-stone-600">
+                  <span className="text-sm text-muted">
                     {s.active ? commissionSummary(t, s.commissionType, s.commissionValue) : t('settings.notWorking')}
                   </span>
+                  <ChevronRight aria-hidden="true" className="h-5 w-5 text-faint" />
                 </button>
               </li>
             ))}
@@ -128,15 +133,10 @@ function commissionSummary(t: (key: string) => string, type: CommissionType, val
 function Page({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
   const { t } = useTranslation();
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col p-4">
-      <header className="mb-4 flex items-center gap-3">
-        <button type="button" className="py-2 text-lg font-semibold text-teal-800" onClick={onBack}>
-          ‹ {t('common.back')}
-        </button>
-        <h1 className="text-xl font-bold">{title}</h1>
-      </header>
+    <Screen>
+      <TopBar title={title} backLabel={t('common.back')} onBack={onBack} />
       {children}
-    </div>
+    </Screen>
   );
 }
 
@@ -144,43 +144,12 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
       type="button"
-      className="mt-3 w-full rounded-xl border-2 border-dashed border-stone-300 py-3 font-semibold text-teal-800"
+      className="mt-3 flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand/30 font-semibold text-brand transition active:bg-brand-soft"
       onClick={onClick}
     >
-      + {label}
+      <Plus aria-hidden="true" className="h-5 w-5" />
+      {label}
     </button>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block space-y-1">
-      <span className="font-medium">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <label className="flex items-start gap-3">
-      <input
-        type="checkbox"
-        className="mt-1 h-6 w-6 shrink-0 accent-teal-700"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span>{label}</span>
-    </label>
-  );
-}
-
-function ErrorNote({ text }: { text: string | null }) {
-  if (!text) return null;
-  return (
-    <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 font-medium text-red-800">
-      {text}
-    </p>
   );
 }
 
@@ -282,9 +251,9 @@ function ServiceForm(props: { salon: Salon; service: Service | null; nextSortOrd
           <input className={inputClass} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
         </Field>
         <CommissionFields type={type} value={value} allowInherit onType={setType} onValue={setValue} />
-        <Check label={t('settings.showOnEntry')} checked={active} onChange={setActive} />
+        <Toggle label={t('settings.showOnEntry')} checked={active} onChange={setActive} />
         <ErrorNote text={error} />
-        <button type="button" className={primaryButton} onClick={() => void save()}>
+        <button type="button" className={btnPrimary} onClick={() => void save()}>
           {t('settings.save')}
         </button>
       </div>
@@ -352,9 +321,9 @@ function StaffForm(props: { salon: Salon; staff: Staff | null; nextSortOrder: nu
             onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
           />
         </Field>
-        {staff && <Check label={t('settings.working')} checked={active} onChange={setActive} />}
+        {staff && <Toggle label={t('settings.working')} checked={active} onChange={setActive} />}
         <ErrorNote text={error} />
-        <button type="button" className={primaryButton} onClick={() => void save()}>
+        <button type="button" className={btnPrimary} onClick={() => void save()}>
           {t('settings.save')}
         </button>
       </div>
@@ -400,7 +369,7 @@ function SalonForm({ salon }: { salon: Salon }) {
         <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       <div className="space-y-2">
-        <p className="font-medium">{t('settings.entryMode')}</p>
+        <p className="px-1 text-sm font-semibold">{t('settings.entryMode')}</p>
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('settings.entryMode')}>
           {(
             [
@@ -414,16 +383,14 @@ function SalonForm({ salon }: { salon: Salon }) {
               role="radio"
               aria-checked={entryMode === mode}
               onClick={() => setEntryMode(mode)}
-              className={`rounded-xl border-2 px-3 py-3 font-semibold ${
-                entryMode === mode ? 'border-teal-700 bg-teal-50 text-teal-800' : 'border-stone-300 bg-white'
-              }`}
+              className={`${chip(entryMode === mode)} flex min-h-14 items-center justify-center px-3 text-center text-sm leading-tight`}
             >
               {label}
             </button>
           ))}
         </div>
       </div>
-      <Check label={t('setup.allowOverride')} checked={allowOverride} onChange={setAllowOverride} />
+      <Toggle label={t('setup.allowOverride')} checked={allowOverride} onChange={setAllowOverride} />
       <Field label={t('settings.cutoff')}>
         <input className={inputClass} type="time" value={cutoff} onChange={(e) => setCutoff(e.target.value)} />
       </Field>
@@ -438,11 +405,11 @@ function SalonForm({ salon }: { salon: Salon }) {
       </Field>
       <ErrorNote text={error} />
       {saved && (
-        <p role="status" className="rounded-xl bg-emerald-100 px-4 py-3 font-semibold text-emerald-900">
+        <Notice tone="ok" role="status">
           {t('settings.saved')}
-        </p>
+        </Notice>
       )}
-      <button type="button" className={primaryButton} onClick={() => void save()}>
+      <button type="button" className={btnPrimary} onClick={() => void save()}>
         {t('settings.save')}
       </button>
     </div>

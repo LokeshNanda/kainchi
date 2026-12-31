@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
+import { Banknote, QrCode, Share2, Users } from 'lucide-react';
 import { db, type Salon } from '../db';
 import { currentLang, localName } from '../i18n';
 import { businessDate, monthStart, shiftDate, toLocalDate } from '../lib/businessDate';
 import { formatRupees } from '../lib/money';
 import { buildReport, type Report } from '../lib/reports';
+import { Avatar, Field, Hero, Notice, Screen, SectionTitle, TopBar, btnSecondary, card, inputClass, segment, segmentTrack } from '../ui';
 
 interface Props {
   salon: Salon;
@@ -82,15 +84,10 @@ export default function Reports({ salon, onBack }: Props) {
   const maxDay = Math.max(1, ...(report?.byDay.map((d) => d.totalPaise) ?? []));
 
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col p-4">
-      <header className="mb-4 flex items-center gap-3">
-        <button type="button" className="py-2 text-lg font-semibold text-teal-800" onClick={onBack}>
-          ‹ {t('common.back')}
-        </button>
-        <h1 className="text-xl font-bold">{t('reports.title')}</h1>
-      </header>
+    <Screen>
+      <TopBar title={t('reports.title')} backLabel={t('common.back')} onBack={onBack} />
 
-      <div className="mb-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('reports.title')}>
+      <div className={`${segmentTrack} mb-3 grid-cols-2`} role="radiogroup" aria-label={t('reports.title')}>
         {(['last7', 'thisMonth', 'lastMonth', 'custom'] as const).map((name) => (
           <button
             key={name}
@@ -101,9 +98,7 @@ export default function Reports({ salon, onBack }: Props) {
               setPreset(name);
               setShared(false);
             }}
-            className={`rounded-xl border-2 py-3 font-semibold ${
-              preset === name ? 'border-teal-700 bg-teal-700 text-white' : 'border-stone-300 bg-white'
-            }`}
+            className={segment(preset === name)}
           >
             {t(`reports.${name}`)}
           </button>
@@ -113,90 +108,95 @@ export default function Reports({ salon, onBack }: Props) {
       {preset === 'custom' && (
         <div className="mb-3 grid grid-cols-2 gap-2">
           {(['from', 'to'] as const).map((end) => (
-            <label key={end} className="block">
-              <span className="mb-1 block font-medium">{t(`reports.${end}`)}</span>
+            <Field key={end} label={t(`reports.${end}`)}>
               <input
                 type="date"
-                className="w-full rounded-xl border border-stone-300 bg-white px-3 py-3"
+                className={`${inputClass} px-3 text-base`}
                 value={custom[end]}
                 max={today}
                 onChange={(e) => setCustom({ ...custom, [end]: e.target.value })}
               />
-            </label>
+            </Field>
           ))}
         </div>
       )}
 
-      {valid && <p className="mb-4 text-stone-600">{rangeLabel}</p>}
+      {valid && <p className="mb-4 px-1 text-sm text-muted">{rangeLabel}</p>}
 
       {report && (
         <>
-          <section className="mb-6 rounded-2xl bg-teal-700 p-5 text-white">
-            <p className="text-teal-100">{t('owner.total')}</p>
-            <p className="text-5xl font-bold" data-testid="report-total">
-              {formatRupees(report.totalPaise)}
-            </p>
-            <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-              {(
-                [
-                  [t('common.cash'), formatRupees(report.cashPaise)],
-                  [t('common.upi'), formatRupees(report.upiPaise)],
-                  [t('owner.customers'), String(report.customers)],
-                ] as const
-              ).map(([label, value]) => (
-                <div key={label} className="rounded-xl bg-teal-800/60 p-2">
-                  <dt className="text-sm text-teal-100">{label}</dt>
-                  <dd className="text-xl font-bold">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
+          <div className="mb-7">
+            <Hero
+              label={t('owner.total')}
+              amount={formatRupees(report.totalPaise)}
+              amountTestId="report-total"
+              stats={[
+                {
+                  label: t('common.cash'),
+                  value: formatRupees(report.cashPaise),
+                  icon: <Banknote aria-hidden="true" className="h-3.5 w-3.5 text-brass-bright" />,
+                },
+                {
+                  label: t('common.upi'),
+                  value: formatRupees(report.upiPaise),
+                  icon: <QrCode aria-hidden="true" className="h-3.5 w-3.5 text-brass-bright" />,
+                },
+                {
+                  label: t('owner.customers'),
+                  value: String(report.customers),
+                  icon: <Users aria-hidden="true" className="h-3.5 w-3.5 text-brass-bright" />,
+                },
+              ]}
+            />
+          </div>
 
-          <section className="mb-6">
-            <h2 className="mb-2 text-lg font-semibold">{t('reports.byStaff')}</h2>
-            <ul className="space-y-2">
+          <section className="mb-7">
+            <SectionTitle>{t('reports.byStaff')}</SectionTitle>
+            <ul className="space-y-3">
               {report.byStaff.map((row) => (
-                <li key={row.staffId} className="rounded-xl bg-white p-3 shadow-sm" data-testid="report-staff">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <p className="truncate text-lg font-semibold">{row.name}</p>
-                    <p className="text-sm text-stone-600">{t('reports.customersCount', { count: row.customers })}</p>
+                <li key={row.staffId} className={`${card} p-4`} data-testid="report-staff">
+                  <div className="flex items-center gap-3">
+                    <Avatar name={row.name} />
+                    <p className="min-w-0 flex-1 truncate text-lg font-semibold">{row.name}</p>
+                    <p className="rounded-full bg-ink/6 px-2.5 py-1 text-xs font-semibold text-muted">
+                      {t('reports.customersCount', { count: row.customers })}
+                    </p>
                   </div>
-                  <dl className="mt-1 grid grid-cols-2 gap-2">
-                    <div>
-                      <dt className="text-sm text-stone-600">{t('reports.billed')}</dt>
-                      <dd className="text-lg font-bold">{formatRupees(row.billedPaise)}</dd>
+                  <dl className="mt-3 grid grid-cols-2 gap-2">
+                    <div className="rounded-2xl bg-canvas px-3 py-2.5">
+                      <dt className="text-xs font-medium text-muted">{t('reports.billed')}</dt>
+                      <dd className="text-xl font-semibold tabular-nums">{formatRupees(row.billedPaise)}</dd>
                     </div>
-                    <div>
-                      <dt className="text-sm text-stone-600">{t('owner.commission')}</dt>
-                      <dd className="text-lg font-bold">{formatRupees(row.commissionPaise)}</dd>
+                    <div className="rounded-2xl bg-brass-soft px-3 py-2.5">
+                      <dt className="text-xs font-medium text-brass">{t('owner.commission')}</dt>
+                      <dd className="text-xl font-semibold tabular-nums">{formatRupees(row.commissionPaise)}</dd>
                     </div>
                   </dl>
                   {row.salaryPaise > 0 && (
-                    <p className="mt-1 text-sm text-stone-600">
+                    <p className="mt-2 px-1 text-sm text-muted">
                       {t('reports.salary')}: {formatRupees(row.salaryPaise)}
                     </p>
                   )}
                 </li>
               ))}
             </ul>
-            <button
-              type="button"
-              className="mt-3 w-full rounded-xl border-2 border-teal-700 bg-white py-3 font-semibold text-teal-800"
-              onClick={() => void share()}
-            >
+            <button type="button" className={`${btnSecondary} mt-3 w-full`} onClick={() => void share()}>
+              <Share2 aria-hidden="true" className="h-4 w-4" />
               {t('reports.share')}
             </button>
             {shared && (
-              <p role="status" className="mt-2 rounded-xl bg-emerald-100 px-4 py-3 font-semibold text-emerald-900">
-                {t('reports.shared')}
-              </p>
+              <div className="mt-2">
+                <Notice tone="ok" role="status">
+                  {t('reports.shared')}
+                </Notice>
+              </div>
             )}
           </section>
 
-          <section className="mb-6">
-            <h2 className="mb-2 text-lg font-semibold">{t('reports.byDay')}</h2>
+          <section className="mb-7">
+            <SectionTitle>{t('reports.byDay')}</SectionTitle>
             {/* One series, so no legend: each row names its day and carries its value. */}
-            <ul className="space-y-1 rounded-xl bg-white p-3 shadow-sm">
+            <ul className={`${card} space-y-2.5 p-4`}>
               {report.byDay.map((day) => (
                 <li
                   key={day.date}
@@ -206,14 +206,16 @@ export default function Reports({ salon, onBack }: Props) {
                     amount: formatRupees(day.totalPaise),
                   })}
                 >
-                  <span className="text-sm text-stone-600">{shortDate(day.date)}</span>
-                  <span className="h-3" aria-hidden="true">
+                  <span className="text-sm text-muted">{shortDate(day.date)}</span>
+                  <span className="h-2.5 overflow-hidden rounded-full bg-ink/6" aria-hidden="true">
                     <span
-                      className="block h-3 rounded-r bg-teal-600"
+                      className="block h-full rounded-full bg-linear-to-r from-brand to-brass-bright"
                       style={{ width: `${(day.totalPaise / maxDay) * 100}%` }}
                     />
                   </span>
-                  <span className={`text-right font-semibold ${day.totalPaise === 0 ? 'text-stone-400' : ''}`}>
+                  <span
+                    className={`text-right text-sm font-semibold tabular-nums ${day.totalPaise === 0 ? 'text-faint' : ''}`}
+                  >
                     {formatRupees(day.totalPaise)}
                   </span>
                 </li>
@@ -222,14 +224,14 @@ export default function Reports({ salon, onBack }: Props) {
           </section>
 
           {report.byService.length > 0 && (
-            <section className="mb-6">
-              <h2 className="mb-2 text-lg font-semibold">{t('reports.byService')}</h2>
-              <ul className="divide-y divide-stone-100 rounded-xl bg-white px-3 shadow-sm">
+            <section className="mb-2">
+              <SectionTitle>{t('reports.byService')}</SectionTitle>
+              <ul className={`${card} divide-y divide-line/70 px-4`}>
                 {report.byService.map((service) => (
-                  <li key={service.serviceId} className="flex items-center gap-3 py-2">
+                  <li key={service.serviceId} className="flex items-center gap-3 py-3">
                     <span className="min-w-0 flex-1 truncate font-semibold">{localName(service)}</span>
-                    <span className="text-sm text-stone-600">{t('reports.times', { count: service.count })}</span>
-                    <span className="w-20 text-right font-bold">{formatRupees(service.totalPaise)}</span>
+                    <span className="text-sm text-muted">{t('reports.times', { count: service.count })}</span>
+                    <span className="w-20 text-right font-semibold tabular-nums">{formatRupees(service.totalPaise)}</span>
                   </li>
                 ))}
               </ul>
@@ -237,6 +239,6 @@ export default function Reports({ salon, onBack }: Props) {
           )}
         </>
       )}
-    </div>
+    </Screen>
   );
 }

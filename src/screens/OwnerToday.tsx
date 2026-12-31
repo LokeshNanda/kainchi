@@ -1,11 +1,26 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
+import {
+  Banknote,
+  ChartColumn,
+  ChevronLeft,
+  ChevronRight,
+  Lock,
+  LockOpen,
+  Pencil,
+  Plus,
+  QrCode,
+  ReceiptIndianRupee,
+  Settings as SettingsIcon,
+  Users,
+} from 'lucide-react';
 import { db, type Bill, type Salon } from '../db';
 import { currentLang, localName } from '../i18n';
 import { businessDate, shiftDate, toLocalDate } from '../lib/businessDate';
 import { latestClose, reopenDay } from '../lib/dayClose';
 import { formatRupees } from '../lib/money';
+import { Avatar, BackButton, EmptyState, Hero, ModeIcon, Screen, SectionTitle, btnDark, btnQuiet, btnSecondary, card } from '../ui';
 import { cashDifferenceLabel } from './CloseDay';
 
 interface Props {
@@ -68,99 +83,116 @@ export default function OwnerToday(props: Props) {
     month: 'short',
   });
 
+  const roundButton =
+    'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface shadow-card ring-1 ring-ink/5 transition active:bg-canvas disabled:opacity-30';
+  const topBilled = Math.max(1, ...staffRows.map((row) => row.billed));
+
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col p-4">
-      <header className="mb-4 flex items-center justify-between gap-3">
-        <button type="button" className="py-2 text-lg font-semibold text-teal-800" onClick={onExit}>
-          ‹ {t('entry.exit')}
-        </button>
-        <p className="min-w-0 flex-1 truncate text-center font-semibold text-stone-600">{salon.name}</p>
-        <button
-          type="button"
-          className="rounded-full border border-stone-300 bg-white px-4 py-2 font-semibold"
-          onClick={props.onSettings}
-        >
-          {t('owner.settings')}
+    <Screen>
+      <header className="mb-5 flex items-center gap-3">
+        <BackButton label={t('entry.exit')} onClick={onExit} />
+        <p className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight">{salon.name}</p>
+        <button type="button" aria-label={t('owner.settings')} className={roundButton} onClick={props.onSettings}>
+          <SettingsIcon aria-hidden="true" className="h-5 w-5" />
         </button>
       </header>
 
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex items-center justify-between gap-3">
         <button
           type="button"
           aria-label={t('owner.prevDay')}
-          className="h-12 w-12 rounded-full bg-white text-2xl shadow-sm"
+          className={roundButton}
           onClick={() => onDate(shiftDate(date, -1))}
         >
-          ‹
+          <ChevronLeft aria-hidden="true" className="h-5 w-5" />
         </button>
         <div className="text-center">
-          <h1 className="text-2xl font-bold">{isToday ? t('owner.today') : dateLabel}</h1>
-          {isToday && <p className="text-stone-600">{dateLabel}</p>}
+          <h1 className="text-2xl font-semibold tracking-tight">{isToday ? t('owner.today') : dateLabel}</h1>
+          {isToday && <p className="text-sm text-muted">{dateLabel}</p>}
         </div>
         <button
           type="button"
           aria-label={t('owner.nextDay')}
-          className="h-12 w-12 rounded-full bg-white text-2xl shadow-sm disabled:opacity-30"
+          className={roundButton}
           disabled={isToday}
           onClick={() => onDate(shiftDate(date, 1))}
         >
-          ›
+          <ChevronRight aria-hidden="true" className="h-5 w-5" />
         </button>
       </div>
 
-      <section className="mb-5 rounded-2xl bg-teal-700 p-5 text-white">
-        <p className="text-teal-100">{t('owner.total')}</p>
-        <p className="text-5xl font-bold" data-testid="owner-total">
-          {formatRupees(total)}
-        </p>
-        <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-          <Tile label={t('common.cash')} value={formatRupees(cash)} testId="owner-cash" />
-          <Tile label={t('common.upi')} value={formatRupees(total - cash)} testId="owner-upi" />
-          <Tile label={t('owner.customers')} value={String(active.length)} testId="owner-customers" />
-        </dl>
-      </section>
+      <div className="mb-4">
+        <Hero
+          label={t('owner.total')}
+          amount={formatRupees(total)}
+          amountTestId="owner-total"
+          stats={[
+            {
+              label: t('common.cash'),
+              value: formatRupees(cash),
+              testId: 'owner-cash',
+              icon: <Banknote aria-hidden="true" className="h-3.5 w-3.5 text-brass-bright" />,
+            },
+            {
+              label: t('common.upi'),
+              value: formatRupees(total - cash),
+              testId: 'owner-upi',
+              icon: <QrCode aria-hidden="true" className="h-3.5 w-3.5 text-brass-bright" />,
+            },
+            {
+              label: t('owner.customers'),
+              value: String(active.length),
+              testId: 'owner-customers',
+              icon: <Users aria-hidden="true" className="h-3.5 w-3.5 text-brass-bright" />,
+            },
+          ]}
+        />
+      </div>
 
       {closed ? (
-        <section className="mb-5 rounded-2xl border-2 border-stone-300 bg-white p-4">
-          <h2 className="text-lg font-bold">{t('owner.closed')}</h2>
-          <p className="text-stone-700">
-            {t('close.countedShort')}: {formatRupees(close.countedCashPaise)} ·{' '}
-            <span data-testid="closed-difference">
-              {cashDifferenceLabel(t, close.expectedCashPaise, close.countedCashPaise)}
+        <section className={`${card} mb-4 p-4`}>
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brass-soft text-brass"
+            >
+              <Lock className="h-5 w-5" />
             </span>
-          </p>
-          {close.note && <p className="text-stone-600">{close.note}</p>}
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg font-semibold">{t('owner.closed')}</h2>
+              <p className="text-muted">
+                {t('close.countedShort')}: {formatRupees(close.countedCashPaise)} ·{' '}
+                <span className="font-semibold text-ink" data-testid="closed-difference">
+                  {cashDifferenceLabel(t, close.expectedCashPaise, close.countedCashPaise)}
+                </span>
+              </p>
+              {close.note && <p className="mt-1 text-sm text-muted">{close.note}</p>}
+            </div>
+          </div>
           <button
             type="button"
-            className="mt-3 rounded-xl border-2 border-stone-300 px-4 py-2 font-semibold text-stone-700"
+            className={`${confirmReopen ? btnSecondary : btnQuiet} mt-4 w-full`}
             onClick={() => {
               if (!confirmReopen) return setConfirmReopen(true);
               setConfirmReopen(false);
               void reopenDay(date);
             }}
           >
+            <LockOpen aria-hidden="true" className="h-4 w-4" />
             {confirmReopen ? t('owner.reopenConfirm') : t('owner.reopen')}
           </button>
         </section>
       ) : (
         close !== undefined && (
-          <div className="mb-5 grid grid-cols-2 gap-3">
-            {isToday ? (
-              <button
-                type="button"
-                className="rounded-xl bg-stone-800 py-3 font-semibold text-white"
-                onClick={props.onNewEntry}
-              >
-                + {t('owner.newEntry')}
+          <div className={`mb-4 grid gap-3 ${isToday ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {isToday && (
+              <button type="button" className={`${btnDark} px-3 text-[15px] leading-tight`} onClick={props.onNewEntry}>
+                <Plus aria-hidden="true" className="h-5 w-5 shrink-0 text-brass-bright" />
+                {t('owner.newEntry')}
               </button>
-            ) : (
-              <span />
             )}
-            <button
-              type="button"
-              className="rounded-xl border-2 border-teal-700 bg-white py-3 font-semibold text-teal-800"
-              onClick={props.onCloseDay}
-            >
+            <button type="button" className={`${btnSecondary} px-3 text-[15px] leading-tight`} onClick={props.onCloseDay}>
+              <Lock aria-hidden="true" className="h-4 w-4 shrink-0" />
               {t('owner.closeDay')}
             </button>
           </div>
@@ -169,101 +201,111 @@ export default function OwnerToday(props: Props) {
 
       <button
         type="button"
-        className="mb-5 w-full rounded-xl bg-white py-3 font-semibold text-teal-800 shadow-sm"
+        className={`${card} mb-7 flex w-full items-center gap-3 p-4 text-left transition duration-150 active:scale-[0.98] active:bg-brand-soft`}
         onClick={props.onReports}
       >
-        {t('owner.reports')} ›
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"
+        >
+          <ChartColumn className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1 font-semibold">{t('owner.reports')}</span>
+        <ChevronRight aria-hidden="true" className="h-5 w-5 text-faint" />
       </button>
 
-      <h2 className="mb-2 text-lg font-semibold">{t('owner.staffHeading')}</h2>
-      <ul className="mb-5 space-y-2">
+      <SectionTitle>{t('owner.staffHeading')}</SectionTitle>
+      <ul className={`${card} mb-7 divide-y divide-line/70 px-4`}>
         {staffRows.map((row) => (
-          <li key={row.staff.id} className="flex items-center gap-3 rounded-xl bg-white p-3 shadow-sm">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-lg font-semibold">{row.staff.name}</p>
-              <p className="text-sm text-stone-600">
-                {t('owner.customers')}: {row.customers} · {t('owner.commission')}: {formatRupees(row.commission)}
-              </p>
+          <li key={row.staff.id} className="py-3.5">
+            <div className="flex items-center gap-3">
+              <Avatar name={row.staff.name} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="truncate font-semibold">{row.staff.name}</p>
+                  <span className="text-lg font-semibold tabular-nums">{formatRupees(row.billed)}</span>
+                </div>
+                <p className="text-sm text-muted">
+                  {t('owner.customers')}: {row.customers} · {t('owner.commission')}: {formatRupees(row.commission)}
+                </p>
+              </div>
             </div>
-            <span className="text-xl font-bold">{formatRupees(row.billed)}</span>
+            <span aria-hidden="true" className="mt-2.5 block h-1.5 overflow-hidden rounded-full bg-ink/6">
+              <span
+                className="block h-full rounded-full bg-linear-to-r from-brand to-brass-bright"
+                style={{ width: `${(row.billed / topBilled) * 100}%` }}
+              />
+            </span>
           </li>
         ))}
       </ul>
 
-      <h2 className="mb-2 text-lg font-semibold">{t('owner.entriesHeading')}</h2>
-      {bills && bills.length === 0 && <p className="py-8 text-center text-stone-500">{t('owner.empty')}</p>}
-      <ul className="space-y-2">
-        {bills?.map((bill) => {
-          const services = bill.items
-            .map((i) => localName({ name: i.serviceName, nameHi: i.serviceNameHi }))
-            .join(', ');
-          const details = (
-            <>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{services}</span>
-                <span className="block text-sm text-stone-500">
-                  {new Date(bill.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} ·{' '}
-                  {staffName(bill.staffId)} · {bill.paymentMode === 'cash' ? t('common.cash') : t('common.upi')}
-                </span>
-                {bill.status === 'active' && bill.priceOverridden && (
-                  <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                    {t('owner.amountChanged')}
+      <SectionTitle>{t('owner.entriesHeading')}</SectionTitle>
+      {bills && bills.length === 0 && <EmptyState icon={<ReceiptIndianRupee className="h-6 w-6" />} text={t('owner.empty')} />}
+      {bills && bills.length > 0 && (
+        <ul className={`${card} divide-y divide-line/70 overflow-hidden`}>
+          {bills.map((bill) => {
+            const services = bill.items
+              .map((i) => localName({ name: i.serviceName, nameHi: i.serviceNameHi }))
+              .join(', ');
+            const cancelled = bill.status === 'cancelled';
+            const details = (
+              <>
+                <ModeIcon mode={bill.paymentMode} muted={cancelled} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{services}</span>
+                  <span className={`block text-sm ${cancelled ? '' : 'text-muted'}`}>
+                    {new Date(bill.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} ·{' '}
+                    {staffName(bill.staffId)} · {bill.paymentMode === 'cash' ? t('common.cash') : t('common.upi')}
                   </span>
-                )}
-              </span>
-              <span className="text-lg font-bold">{formatRupees(bill.totalPaise)}</span>
-            </>
-          );
-          if (bill.status === 'cancelled') {
-            return (
-              <li key={bill.id} className="rounded-xl bg-stone-100 p-3 text-stone-400">
-                <div className="flex items-center gap-3 line-through">{details}</div>
-                <p className="mt-1 text-sm font-semibold text-stone-500">
-                  {bill.cancelReason === 'corrected'
-                    ? t('owner.corrected')
-                    : bill.cancelReason && bill.cancelReason !== 'undo'
-                      ? `${t('owner.cancelled')}: ${bill.cancelReason}`
-                      : t('owner.cancelled')}
-                </p>
-              </li>
-            );
-          }
-          if (closed) {
-            // A closed day is locked: entries are shown but cannot be opened for correction.
-            return (
-              <li key={bill.id} className="flex items-center gap-3 rounded-xl bg-white p-3 shadow-sm">
-                {details}
-              </li>
-            );
-          }
-          return (
-            <li key={bill.id}>
-              <button
-                type="button"
-                aria-label={`${services} ${formatRupees(bill.totalPaise)}`}
-                onClick={() => onCorrect(bill)}
-                className="flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left shadow-sm active:bg-stone-100"
-              >
-                {details}
-                <span aria-hidden="true" className="text-xl text-stone-400">
-                  ›
+                  {!cancelled && bill.priceOverridden && (
+                    <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-semibold text-warn">
+                      <Pencil aria-hidden="true" className="h-3 w-3" />
+                      {t('owner.amountChanged')}
+                    </span>
+                  )}
                 </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-function Tile({ label, value, testId }: { label: string; value: string; testId: string }) {
-  return (
-    <div className="rounded-xl bg-teal-800/60 p-2">
-      <dt className="text-sm text-teal-100">{label}</dt>
-      <dd className="text-xl font-bold" data-testid={testId}>
-        {value}
-      </dd>
-    </div>
+                <span className="text-lg font-semibold tabular-nums">{formatRupees(bill.totalPaise)}</span>
+              </>
+            );
+            if (cancelled) {
+              return (
+                <li key={bill.id} className="bg-canvas/60 px-4 py-3.5 text-faint">
+                  <div className="flex items-center gap-3 line-through">{details}</div>
+                  <p className="mt-1 pl-13 text-sm font-semibold text-muted">
+                    {bill.cancelReason === 'corrected'
+                      ? t('owner.corrected')
+                      : bill.cancelReason && bill.cancelReason !== 'undo'
+                        ? `${t('owner.cancelled')}: ${bill.cancelReason}`
+                        : t('owner.cancelled')}
+                  </p>
+                </li>
+              );
+            }
+            if (closed) {
+              // A closed day is locked: entries are shown but cannot be opened for correction.
+              return (
+                <li key={bill.id} className="flex items-center gap-3 px-4 py-3.5">
+                  {details}
+                </li>
+              );
+            }
+            return (
+              <li key={bill.id}>
+                <button
+                  type="button"
+                  aria-label={`${services} ${formatRupees(bill.totalPaise)}`}
+                  onClick={() => onCorrect(bill)}
+                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition active:bg-brand-soft"
+                >
+                  {details}
+                  <ChevronRight aria-hidden="true" className="h-5 w-5 text-faint" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Screen>
   );
 }

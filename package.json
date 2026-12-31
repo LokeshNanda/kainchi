@@ -11,9 +11,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/poppins": "^6.0.0",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "i18next": "^26.7.2",
+    "lucide-react": "^1.98.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^17.1.13"

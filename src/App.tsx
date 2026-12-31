@@ -49,7 +49,7 @@ export default function App() {
   const salon = useLiveQuery(async () => (await db.salon.toCollection().first()) ?? null);
 
   if (salon === undefined) {
-    return <p className="p-6 text-stone-500">{t('common.loading')}</p>;
+    return <p className="p-6 text-muted">{t('common.loading')}</p>;
   }
   if (salon === null) {
     return <Setup />;
@@ -70,6 +70,7 @@ export default function App() {
       return (
         <PinPad
           title={view.staff.name}
+          avatarName={view.staff.name}
           subtitle={t('pin.enter')}
           verify={async (pin) => (await hashPin(pin, view.staff.pinSalt)) === view.staff.pinHash}
           // When only the owner enters bills, staff sign in to look at their own day.

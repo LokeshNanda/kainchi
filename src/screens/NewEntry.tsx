@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
+import { Banknote, Check, ListChecks, Pencil, Phone, QrCode } from 'lucide-react';
 import { db, type Bill, type PaymentMode, type Salon, type Staff } from '../db';
 import { localName } from '../i18n';
 import { createBill } from '../lib/bills';
 import { businessDate } from '../lib/businessDate';
 import { isDayClosed } from '../lib/dayClose';
 import { formatRupees, parseRupees } from '../lib/money';
+import { Avatar, BackButton, Notice, inputClass } from '../ui';
 
 interface Props {
   salon: Salon;
@@ -16,6 +18,9 @@ interface Props {
   onMyDay?: () => void;
   onExit: () => void;
 }
+
+const payButton =
+  'flex min-h-16 items-center justify-center gap-2.5 rounded-2xl text-xl font-semibold text-white transition duration-150 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100';
 
 export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Props) {
   const { t } = useTranslation();
@@ -62,27 +67,27 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
   }
 
   return (
-    <div className="mx-auto flex h-full max-w-md flex-col">
-      <header className="flex items-center justify-between gap-3 p-4">
-        <button type="button" className="py-2 text-lg font-semibold text-teal-800" onClick={onExit}>
-          ‹ {t('entry.exit')}
-        </button>
-        <p className="truncate text-lg font-bold">{staff.name}</p>
-{onMyDay ? (
+    <div className="mx-auto flex h-full max-w-md animate-rise flex-col">
+      <header className="flex items-center gap-3 px-5 pb-3 pt-[max(1rem,env(safe-area-inset-top))]">
+        <BackButton label={t('entry.exit')} onClick={onExit} />
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <Avatar name={staff.name} className="h-9 w-9 text-base" />
+          <p className="truncate text-lg font-semibold tracking-tight">{staff.name}</p>
+        </div>
+        {onMyDay && (
           <button
             type="button"
-            className="rounded-full border border-stone-300 bg-white px-4 py-2 font-semibold"
+            className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 text-sm font-semibold shadow-card ring-1 ring-ink/5 transition active:bg-canvas"
             onClick={onMyDay}
           >
+            <ListChecks aria-hidden="true" className="h-4 w-4 text-brand" />
             {t('entry.myDay')}
           </button>
-        ) : (
-          <span className="w-16" />
         )}
       </header>
 
-      <main className="flex-1 overflow-y-auto px-4 pb-4">
-        <p className="mb-3 text-stone-600">{t('entry.pick')}</p>
+      <main className="flex-1 overflow-y-auto px-5 pb-5">
+        <p className="mb-3 px-1 text-muted">{t('entry.pick')}</p>
         <div className="grid grid-cols-2 gap-3">
           {services?.map((s) => {
             const on = selected.includes(s.id);
@@ -93,12 +98,22 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
                 aria-pressed={on}
                 aria-label={`${localName(s)} ${formatRupees(s.pricePaise)}`}
                 onClick={() => toggle(s.id)}
-                className={`flex min-h-24 flex-col justify-between rounded-2xl border-2 p-3 text-left active:scale-95 ${
-                  on ? 'border-teal-700 bg-teal-700 text-white' : 'border-stone-200 bg-white'
+                className={`relative flex min-h-26 flex-col justify-between rounded-3xl p-4 text-left transition duration-150 active:scale-[0.97] ${
+                  on
+                    ? 'bg-linear-to-br from-brand to-brand-deep text-white shadow-lift'
+                    : 'bg-surface shadow-card ring-1 ring-ink/5'
                 }`}
               >
-                <span className="text-lg font-semibold leading-tight">{localName(s)}</span>
-                <span className={`text-xl font-bold ${on ? 'text-white' : 'text-teal-800'}`}>
+                <span
+                  aria-hidden="true"
+                  className={`absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full transition duration-150 ${
+                    on ? 'bg-brass-bright text-brand-deep' : 'ring-1 ring-line'
+                  }`}
+                >
+                  {on && <Check className="h-4 w-4" strokeWidth={3} />}
+                </span>
+                <span className="pr-7 text-base font-semibold leading-tight">{localName(s)}</span>
+                <span className={`text-xl font-semibold tabular-nums ${on ? 'text-brass-bright' : 'text-brand'}`}>
                   {formatRupees(s.pricePaise)}
                 </span>
               </button>
@@ -108,12 +123,17 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
 
         <div className="mt-4">
           {phone === null ? (
-            <button type="button" className="py-2 font-semibold text-teal-800" onClick={() => setPhone('')}>
-              + {t('entry.addPhone')}
+            <button
+              type="button"
+              className="flex min-h-11 items-center gap-2 px-1 font-semibold text-brand"
+              onClick={() => setPhone('')}
+            >
+              <Phone aria-hidden="true" className="h-4 w-4" />
+              {t('entry.addPhone')}
             </button>
           ) : (
             <input
-              className="w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg"
+              className={inputClass}
               type="tel"
               inputMode="tel"
               maxLength={13}
@@ -127,33 +147,37 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
         </div>
       </main>
 
-      <footer className="space-y-3 border-t border-stone-200 bg-white p-4">
+      <footer className="space-y-3 rounded-t-[28px] bg-surface px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 shadow-dock">
         {dayClosed && (
-          <p role="alert" className="rounded-xl bg-amber-100 px-4 py-3 font-semibold text-amber-900">
+          <Notice tone="warn" role="alert">
             {t('entry.dayClosed')}
-          </p>
+          </Notice>
         )}
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-lg text-stone-600">{t('entry.total')}</span>
+        <div className="flex min-h-12 items-center justify-between gap-3">
+          <span className="text-muted">{t('entry.total')}</span>
           {overrideText === null ? (
             <span className="flex items-center gap-3">
               {salon.allowPriceOverride && chosen.length > 0 && (
                 <button
                   type="button"
-                  className="font-semibold text-teal-800 underline"
+                  className="flex min-h-11 items-center gap-1.5 rounded-full bg-brand-soft px-3.5 text-sm font-semibold text-brand"
                   onClick={() => setOverrideText(String(listedTotal / 100))}
                 >
+                  <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
                   {t('entry.changeAmount')}
                 </button>
               )}
-              <span className="text-3xl font-bold" data-testid="total">
+              <span
+                className={`text-4xl font-semibold tracking-tight tabular-nums ${chosen.length === 0 ? 'text-faint' : ''}`}
+                data-testid="total"
+              >
                 {formatRupees(total)}
               </span>
             </span>
           ) : (
             <input
-              className={`w-36 rounded-xl border-2 px-3 py-2 text-right text-2xl font-bold ${
-                overrideInvalid ? 'border-red-600' : 'border-teal-700'
+              className={`w-36 rounded-2xl bg-surface px-3 py-2 text-right text-2xl font-semibold tabular-nums outline-none ring-2 ${
+                overrideInvalid ? 'ring-danger' : 'ring-brand'
               }`}
               inputMode="decimal"
               value={overrideText}
@@ -165,20 +189,12 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
           )}
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            disabled={!canPay}
-            onClick={() => void pay('cash')}
-            className="rounded-2xl bg-emerald-700 py-5 text-2xl font-bold text-white disabled:opacity-40"
-          >
+          <button type="button" disabled={!canPay} onClick={() => void pay('cash')} className={`${payButton} bg-cash`}>
+            <Banknote aria-hidden="true" className="h-6 w-6" />
             {t('common.cash')}
           </button>
-          <button
-            type="button"
-            disabled={!canPay}
-            onClick={() => void pay('upi')}
-            className="rounded-2xl bg-indigo-700 py-5 text-2xl font-bold text-white disabled:opacity-40"
-          >
+          <button type="button" disabled={!canPay} onClick={() => void pay('upi')} className={`${payButton} bg-upi`}>
+            <QrCode aria-hidden="true" className="h-6 w-6" />
             {t('common.upi')}
           </button>
         </div>

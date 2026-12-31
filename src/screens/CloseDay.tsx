@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
+import { Banknote, Lock, QrCode } from 'lucide-react';
 import type { Salon } from '../db';
 import { closeDay, dayTotals } from '../lib/dayClose';
 import { formatRupees, parseRupees } from '../lib/money';
+import { ErrorNote, Field, Notice, Screen, TopBar, btnPrimary, card, inputClass } from '../ui';
 
 interface Props {
   salon: Salon;
@@ -44,34 +46,38 @@ export default function CloseDay({ salon, date, onDone }: Props) {
   }
 
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col p-4">
-      <header className="mb-4 flex items-center gap-3">
-        <button type="button" className="py-2 text-lg font-semibold text-teal-800" onClick={onDone}>
-          ‹ {t('common.back')}
-        </button>
-        <h1 className="text-xl font-bold">{t('owner.closeDay')}</h1>
-      </header>
+    <Screen>
+      <TopBar title={t('owner.closeDay')} backLabel={t('common.back')} onBack={onDone} />
 
       <main className="flex-1 space-y-5">
         <dl className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-white p-4 shadow-sm">
-            <dt className="text-stone-600">{t('close.expected')}</dt>
-            <dd className="text-3xl font-bold" data-testid="close-expected">
+          <div className={`${card} p-4`}>
+            <dt className="flex items-center gap-1.5 text-sm text-muted">
+              <Banknote aria-hidden="true" className="h-4 w-4 text-cash" />
+              {t('close.expected')}
+            </dt>
+            <dd className="mt-1 text-3xl font-semibold tracking-tight tabular-nums" data-testid="close-expected">
               {totals ? formatRupees(totals.cashPaise) : ''}
             </dd>
           </div>
-          <div className="rounded-xl bg-white p-4 shadow-sm">
-            <dt className="text-stone-600">{t('close.upi')}</dt>
-            <dd className="text-3xl font-bold">{totals ? formatRupees(totals.upiPaise) : ''}</dd>
+          <div className={`${card} p-4`}>
+            <dt className="flex items-center gap-1.5 text-sm text-muted">
+              <QrCode aria-hidden="true" className="h-4 w-4 text-upi" />
+              {t('close.upi')}
+            </dt>
+            <dd className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
+              {totals ? formatRupees(totals.upiPaise) : ''}
+            </dd>
           </div>
         </dl>
 
         <label className="block">
-          <span className="mb-1 block font-semibold">{t('close.counted')}</span>
-          <span className="mb-2 block text-stone-600">{t('close.hint')}</span>
+          <span className="mb-0.5 block px-1 text-sm font-semibold">{t('close.counted')}</span>
+          <span className="mb-2 block px-1 text-sm text-muted">{t('close.hint')}</span>
           <input
-            className="w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-3xl font-bold"
+            className={`${inputClass} py-4 text-4xl font-semibold tracking-tight tabular-nums`}
             inputMode="decimal"
+            placeholder="0"
             value={counted}
             onChange={(e) => {
               setCounted(e.target.value);
@@ -82,40 +88,22 @@ export default function CloseDay({ salon, date, onDone }: Props) {
         </label>
 
         {totals && countedPaise !== null && (
-          <p
-            data-testid="close-difference"
-            className={`rounded-xl px-4 py-3 text-lg font-semibold ${
-              countedPaise === totals.cashPaise ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'
-            }`}
-          >
+          <Notice tone={countedPaise === totals.cashPaise ? 'ok' : 'warn'} testId="close-difference">
             {cashDifferenceLabel(t, totals.cashPaise, countedPaise)}
-          </p>
+          </Notice>
         )}
 
-        <label className="block">
-          <span className="mb-2 block font-semibold">{t('close.note')}</span>
-          <input
-            className="w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </label>
+        <Field label={t('close.note')}>
+          <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
 
-        {error && (
-          <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 font-medium text-red-800">
-            {error}
-          </p>
-        )}
+        <ErrorNote text={error} />
       </main>
 
-      <button
-        type="button"
-        disabled={busy || !totals}
-        className="mt-6 w-full rounded-xl bg-teal-700 py-4 text-lg font-semibold text-white disabled:opacity-60"
-        onClick={() => void confirm()}
-      >
+      <button type="button" disabled={busy || !totals} className={`${btnPrimary} mt-6`} onClick={() => void confirm()}>
+        <Lock aria-hidden="true" className="h-5 w-5 text-brass-bright" />
         {t('owner.closeDay')}
       </button>
-    </div>
+    </Screen>
   );
 }

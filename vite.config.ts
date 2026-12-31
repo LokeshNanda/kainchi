@@ -9,13 +9,15 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Fonts are precached with the app shell so offline launches keep the typeface.
+      workbox: { globPatterns: ['**/*.{js,css,html,woff2}'] },
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Kainchi',
         short_name: 'Kainchi',
         description: 'Billing and commission tracking for salons',
-        theme_color: '#0f766e',
-        background_color: '#fafaf9',
+        theme_color: '#0f5145',
+        background_color: '#f4f1ea',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',

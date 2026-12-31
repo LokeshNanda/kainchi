@@ -1,9 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
+import { Languages, LockKeyhole } from 'lucide-react';
 import { db, type Salon, type Staff } from '../db';
 import { currentLang, setLang } from '../i18n';
-
-const TILE_COLOURS = ['bg-teal-700', 'bg-indigo-700', 'bg-amber-700', 'bg-rose-700', 'bg-sky-700', 'bg-emerald-700'];
+import { Avatar, BrandMark, Screen, card } from '../ui';
 
 interface Props {
   salon: Salon;
@@ -18,49 +18,55 @@ export default function StaffTiles({ salon, onPick, onOwner }: Props) {
     [salon.id],
   );
   const lang = currentLang();
+  const dateLabel = new Date().toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
 
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col p-5">
-      <header className="mb-6 flex items-center justify-between gap-3">
-        <p className="truncate font-semibold text-stone-600">{salon.name}</p>
+    <Screen>
+      <header className="mb-8 flex items-center gap-3">
+        <BrandMark />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-lg font-semibold leading-tight tracking-tight">{salon.name}</p>
+          <p className="truncate text-sm text-muted">{dateLabel}</p>
+        </div>
         <button
           type="button"
-          className="shrink-0 rounded-full border border-stone-300 bg-white px-4 py-2 font-semibold"
+          className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 text-sm font-semibold shadow-card ring-1 ring-ink/5 transition active:bg-canvas"
           onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}
         >
+          <Languages aria-hidden="true" className="h-4 w-4 text-brand" />
           {lang === 'en' ? 'हिन्दी' : 'English'}
         </button>
       </header>
-      <h1 className="mb-5 text-3xl font-bold">{t('counter.who')}</h1>
+
+      <h1 className="mb-5 text-3xl font-semibold tracking-tight">{t('counter.who')}</h1>
       <div className="grid grid-cols-2 gap-4">
-        {staff?.map((s, i) => (
+        {staff?.map((s) => (
           <button
             key={s.id}
             type="button"
             onClick={() => onPick(s)}
-            className="flex flex-col items-center gap-3 rounded-2xl bg-white p-5 shadow-sm active:scale-95"
+            className={`${card} flex flex-col items-center gap-3 px-4 py-6 transition duration-150 active:scale-[0.97] active:bg-brand-soft`}
           >
-            <span
-              aria-hidden="true"
-              className={`flex h-20 w-20 items-center justify-center rounded-full text-4xl font-bold text-white ${
-                TILE_COLOURS[i % TILE_COLOURS.length]
-              }`}
-            >
-              {s.name.charAt(0).toUpperCase()}
-            </span>
-            <span className="max-w-full truncate text-xl font-semibold">{s.name}</span>
+            <Avatar name={s.name} className="h-20 w-20 text-4xl shadow-card" />
+            <span className="max-w-full truncate text-lg font-semibold">{s.name}</span>
           </button>
         ))}
       </div>
-      <div className="mt-auto pt-8 text-center">
+
+      <div className="mt-auto flex justify-center pt-10">
         <button
           type="button"
-          className="rounded-full border border-stone-300 bg-white px-6 py-3 font-semibold text-stone-700"
+          className="flex min-h-12 items-center gap-2 rounded-full bg-ink px-6 font-semibold text-white transition active:bg-ink/85"
           onClick={onOwner}
         >
+          <LockKeyhole aria-hidden="true" className="h-4 w-4 text-brass-bright" />
           {t('counter.owner')}
         </button>
       </div>
-    </div>
+    </Screen>
   );
 }

@@ -306,7 +306,7 @@ describe('closing the day', () => {
 
     // Locked: the entry cannot be opened, and the counter refuses new bills.
     expect(screen.queryByRole('button', { name: 'Haircut ₹100' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '+ New entry' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New entry' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Exit/ }));
     await signIn(user);
     await user.click(await screen.findByRole('button', { name: 'Haircut ₹100' }));
@@ -412,7 +412,7 @@ describe('settings', () => {
     await openSettings(user);
     await user.click(await screen.findByRole('tab', { name: 'Staff' }));
 
-    await user.click(await screen.findByRole('button', { name: '+ Add staff' }));
+    await user.click(await screen.findByRole('button', { name: 'Add staff' }));
     await user.type(screen.getByLabelText('Name'), 'Arif');
     await user.type(screen.getByLabelText('4-digit PIN'), '4321');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -442,7 +442,7 @@ describe('settings', () => {
     expect(await screen.findByText('Saved')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Back/ }));
 
-    await user.click(await screen.findByRole('button', { name: '+ New entry' }));
+    await user.click(await screen.findByRole('button', { name: 'New entry' }));
     await user.click(await screen.findByRole('button', { name: 'Sameer' }));
     await user.click(await screen.findByRole('button', { name: 'Shave ₹50' }));
     await user.click(screen.getByRole('button', { name: 'Cash' }));

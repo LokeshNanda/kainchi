@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Check, Plus, UserPlus, X } from 'lucide-react';
 import { db, type CommissionType, type Lang, type Salon, type Service, type Staff } from '../db';
 import { currentLang, setLang } from '../i18n';
 import { parseCommissionInput } from '../lib/commission';
 import { parseRupees } from '../lib/money';
 import { hashPin, isValidPin, newSalt } from '../lib/pin';
 import { PRESET_SERVICES } from '../lib/presets';
+import { Avatar, BrandMark, ErrorNote, Field, Screen, Toggle, btnDark, btnPrimary, btnQuiet, card, chip, inputClass } from '../ui';
 
 interface DraftService {
   key: string;
@@ -21,9 +23,6 @@ interface DraftStaff {
   name: string;
   pin: string;
 }
-
-const inputClass =
-  'w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20';
 
 export default function Setup() {
   const { t } = useTranslation();
@@ -155,17 +154,29 @@ export default function Setup() {
   }
 
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col p-5">
-      <header className="mb-5">
-        <p className="text-sm font-medium text-teal-700">{t('setup.step', { n: step })}</p>
-        <h1 className="text-2xl font-bold">{t('setup.title')}</h1>
+    <Screen>
+      <header className="mb-6">
+        <div className="mb-5 flex items-center gap-3">
+          <BrandMark />
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-semibold leading-tight tracking-tight">{t('setup.title')}</h1>
+            <p className="text-sm font-medium text-muted">{t('setup.step', { n: step })}</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
+          {[1, 2, 3, 4].map((n) => (
+            <span
+              key={n}
+              className={`h-1.5 rounded-full transition-colors duration-300 ${n <= step ? 'bg-brand' : 'bg-ink/10'}`}
+            />
+          ))}
+        </div>
       </header>
 
       <main className="flex-1 space-y-5">
         {step === 1 && (
           <>
-            <label className="block space-y-2">
-              <span className="font-medium">{t('setup.salonName')}</span>
+            <Field label={t('setup.salonName')}>
               <input
                 className={inputClass}
                 value={salonName}
@@ -173,9 +184,9 @@ export default function Setup() {
                 placeholder={t('setup.salonNamePh')}
                 autoFocus
               />
-            </label>
-            <div className="space-y-2">
-              <p className="font-medium">{t('setup.language')}</p>
+            </Field>
+            <div>
+              <p className="mb-1.5 px-1 text-sm font-semibold">{t('setup.language')}</p>
               <div className="grid grid-cols-2 gap-3">
                 {(['en', 'hi'] as const).map((code) => (
                   <button
@@ -183,72 +194,84 @@ export default function Setup() {
                     type="button"
                     aria-pressed={lang === code}
                     onClick={() => pickLang(code)}
-                    className={`rounded-xl border-2 py-3 text-lg font-semibold ${
-                      lang === code ? 'border-teal-700 bg-teal-50 text-teal-800' : 'border-stone-300 bg-white'
-                    }`}
+                    className={`${chip(lang === code)} min-h-14 text-center text-lg`}
                   >
                     {code === 'en' ? 'English' : 'हिन्दी'}
                   </button>
                 ))}
               </div>
             </div>
-            <label className="block space-y-2">
-              <span className="font-medium">{t('setup.ownerPin')}</span>
+            <Field label={t('setup.ownerPin')} hint={t('setup.ownerPinHint')}>
               <input
-                className={inputClass}
+                className={`${inputClass} text-2xl font-semibold tracking-[0.5em]`}
                 inputMode="numeric"
                 maxLength={4}
                 value={ownerPin}
                 onChange={(e) => setOwnerPin(e.target.value.replace(/\D/g, ''))}
               />
-              <span className="block text-stone-600">{t('setup.ownerPinHint')}</span>
-            </label>
+            </Field>
           </>
         )}
 
         {step === 2 && (
           <>
-            <div>
+            <div className="px-1">
               <h2 className="text-lg font-semibold">{t('setup.servicesTitle')}</h2>
-              <p className="text-stone-600">{t('setup.servicesHint')}</p>
+              <p className="text-muted">{t('setup.servicesHint')}</p>
             </div>
-            <ul className="space-y-2">
+            <ul className={`${card} divide-y divide-line/70 px-4`}>
               {services.map((s) => (
-                <li key={s.key} className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    className="h-6 w-6 shrink-0 accent-teal-700"
-                    checked={s.on}
-                    onChange={(e) => patchService(s.key, { on: e.target.checked })}
-                    aria-label={s.name || t('setup.serviceName')}
-                  />
+                <li key={s.key} className="flex items-center gap-3 py-2.5">
+                  <label className="flex h-11 w-8 shrink-0 cursor-pointer items-center">
+                    <input
+                      type="checkbox"
+                      className="peer sr-only"
+                      checked={s.on}
+                      onChange={(e) => patchService(s.key, { on: e.target.checked })}
+                      aria-label={s.name || t('setup.serviceName')}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-transparent ring-1 ring-ink/25 transition peer-checked:bg-brand peer-checked:text-white peer-checked:ring-brand peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand"
+                    >
+                      <Check className="h-4 w-4" strokeWidth={3} />
+                    </span>
+                  </label>
                   {s.custom ? (
                     <input
-                      className={`${inputClass} min-w-0 flex-1 py-2`}
+                      className={`${inputClass} min-w-0 flex-1 py-2.5 text-base`}
                       value={s.name}
                       onChange={(e) => patchService(s.key, { name: e.target.value })}
                       placeholder={t('setup.serviceName')}
                       aria-label={t('setup.serviceName')}
                     />
                   ) : (
-                    <span className={`min-w-0 flex-1 text-lg ${s.on ? '' : 'text-stone-400 line-through'}`}>
+                    <span className={`min-w-0 flex-1 font-medium ${s.on ? '' : 'text-faint line-through'}`}>
                       {lang === 'hi' ? s.nameHi : s.name}
                     </span>
                   )}
-                  <input
-                    className={`${inputClass} w-24 shrink-0 py-2 text-right`}
-                    inputMode="decimal"
-                    value={s.price}
-                    disabled={!s.on}
-                    onChange={(e) => patchService(s.key, { price: e.target.value })}
-                    aria-label={t('setup.priceOf', { name: s.name })}
-                  />
+                  <span className="relative w-24 shrink-0">
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 ${s.on ? 'text-muted' : 'text-faint'}`}
+                    >
+                      ₹
+                    </span>
+                    <input
+                      className={`${inputClass} py-2.5 pl-7 pr-3 text-right text-base font-semibold tabular-nums`}
+                      inputMode="decimal"
+                      value={s.price}
+                      disabled={!s.on}
+                      onChange={(e) => patchService(s.key, { price: e.target.value })}
+                      aria-label={t('setup.priceOf', { name: s.name })}
+                    />
+                  </span>
                 </li>
               ))}
             </ul>
             <button
               type="button"
-              className="w-full rounded-xl border-2 border-dashed border-stone-300 py-3 font-semibold text-teal-800"
+              className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand/30 font-semibold text-brand transition active:bg-brand-soft"
               onClick={() =>
                 setServices((list) => [
                   ...list,
@@ -256,23 +279,16 @@ export default function Setup() {
                 ])
               }
             >
-              + {t('setup.addService')}
+              <Plus aria-hidden="true" className="h-5 w-5" />
+              {t('setup.addService')}
             </button>
-            <label className="flex items-start gap-3">
-              <input
-                type="checkbox"
-                className="mt-1 h-6 w-6 shrink-0 accent-teal-700"
-                checked={allowOverride}
-                onChange={(e) => setAllowOverride(e.target.checked)}
-              />
-              <span>{t('setup.allowOverride')}</span>
-            </label>
+            <Toggle label={t('setup.allowOverride')} checked={allowOverride} onChange={setAllowOverride} />
           </>
         )}
 
         {step === 3 && (
           <>
-            <h2 className="text-lg font-semibold">{t('setup.payTitle')}</h2>
+            <h2 className="px-1 text-lg font-semibold">{t('setup.payTitle')}</h2>
             <div className="space-y-3" role="radiogroup" aria-label={t('setup.payTitle')}>
               {(
                 [
@@ -280,104 +296,106 @@ export default function Setup() {
                   ['fixed_per_service', t('setup.payFixed'), t('setup.payFixedHint')],
                   ['none', t('setup.payNone'), t('setup.payNoneHint')],
                 ] as const
-              ).map(([type, title, hint]) => (
-                <button
-                  key={type}
-                  type="button"
-                  role="radio"
-                  aria-checked={payType === type}
-                  onClick={() => {
-                    setPayType(type);
-                    setPayValue('');
-                    setError(null);
-                  }}
-                  className={`block w-full rounded-xl border-2 p-4 text-left ${
-                    payType === type ? 'border-teal-700 bg-teal-50' : 'border-stone-300 bg-white'
-                  }`}
-                >
-                  <span className="block text-lg font-semibold">{title}</span>
-                  <span className="block text-stone-600">{hint}</span>
-                </button>
-              ))}
+              ).map(([type, title, hint]) => {
+                const on = payType === type;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => {
+                      setPayType(type);
+                      setPayValue('');
+                      setError(null);
+                    }}
+                    className={`flex w-full items-center gap-4 rounded-3xl bg-surface p-4 text-left transition duration-150 active:scale-[0.98] ${
+                      on ? 'shadow-card ring-2 ring-brand' : 'ring-1 ring-line'
+                    }`}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-lg font-semibold">{title}</span>
+                      <span className="block text-muted">{hint}</span>
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition ${
+                        on ? 'bg-brand text-white' : 'ring-1 ring-ink/25'
+                      }`}
+                    >
+                      {on && <Check className="h-4 w-4" strokeWidth={3} />}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             {payType !== 'none' && (
-              <label className="block space-y-2">
-                <span className="font-medium">
-                  {payType === 'percent' ? t('setup.percentLabel') : t('setup.fixedLabel')}
-                </span>
+              <Field label={payType === 'percent' ? t('setup.percentLabel') : t('setup.fixedLabel')}>
                 <input
-                  className={inputClass}
+                  className={`${inputClass} text-2xl font-semibold tabular-nums`}
                   inputMode="decimal"
                   value={payValue}
                   onChange={(e) => setPayValue(e.target.value)}
                   placeholder={payType === 'percent' ? '40' : '30'}
                 />
-              </label>
+              </Field>
             )}
           </>
         )}
 
         {step === 4 && (
           <>
-            <div>
+            <div className="px-1">
               <h2 className="text-lg font-semibold">{t('setup.staffTitle')}</h2>
-              <p className="text-stone-600">{t('setup.staffHint')}</p>
+              <p className="text-muted">{t('setup.staffHint')}</p>
             </div>
             {staff.length > 0 && (
-              <ul className="space-y-2">
+              <ul className={`${card} divide-y divide-line/70 px-4`}>
                 {staff.map((s) => (
-                  <li key={s.key} className="flex items-center justify-between rounded-xl bg-white px-4 py-3 shadow-sm">
-                    <span className="text-lg font-medium">{s.name}</span>
+                  <li key={s.key} className="flex items-center gap-3 py-2.5">
+                    <Avatar name={s.name} />
+                    <span className="min-w-0 flex-1 truncate text-lg font-semibold">{s.name}</span>
                     <button
                       type="button"
-                      className="px-2 text-2xl leading-none text-stone-500"
+                      className="flex h-11 w-11 items-center justify-center rounded-full text-muted transition active:bg-danger-soft active:text-danger"
                       aria-label={t('setup.remove', { name: s.name })}
                       onClick={() => setStaff((list) => list.filter((x) => x.key !== s.key))}
                     >
-                      ×
+                      <X aria-hidden="true" className="h-5 w-5" />
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-100 p-4">
-              <label className="block space-y-1">
-                <span className="font-medium">{t('setup.staffName')}</span>
+            <div className="space-y-3 rounded-3xl bg-ink/5 p-4">
+              <Field label={t('setup.staffName')}>
                 <input className={inputClass} value={staffName} onChange={(e) => setStaffName(e.target.value)} />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-medium">{t('setup.pin')}</span>
+              </Field>
+              <Field label={t('setup.pin')}>
                 <input
-                  className={inputClass}
+                  className={`${inputClass} text-2xl font-semibold tracking-[0.5em]`}
                   inputMode="numeric"
                   maxLength={4}
                   value={staffPin}
                   onChange={(e) => setStaffPin(e.target.value.replace(/\D/g, ''))}
                 />
-              </label>
-              <button
-                type="button"
-                className="w-full rounded-xl bg-stone-800 py-3 text-lg font-semibold text-white"
-                onClick={addStaff}
-              >
+              </Field>
+              <button type="button" className={`${btnDark} w-full`} onClick={addStaff}>
+                <UserPlus aria-hidden="true" className="h-5 w-5 text-brass-bright" />
                 {t('setup.addStaff')}
               </button>
             </div>
           </>
         )}
 
-        {error && (
-          <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 font-medium text-red-800">
-            {error}
-          </p>
-        )}
+        <ErrorNote text={error} />
       </main>
 
       <footer className="mt-6 flex gap-3">
         {step > 1 && (
           <button
             type="button"
-            className="rounded-xl border-2 border-stone-300 bg-white px-5 py-4 text-lg font-semibold"
+            className={`${btnQuiet} min-h-14 text-lg`}
             onClick={() => {
               setError(null);
               setStep(step - 1);
@@ -387,24 +405,15 @@ export default function Setup() {
           </button>
         )}
         {step < 4 ? (
-          <button
-            type="button"
-            className="flex-1 rounded-xl bg-teal-700 py-4 text-lg font-semibold text-white"
-            onClick={next}
-          >
+          <button type="button" className={`${btnPrimary} flex-1`} onClick={next}>
             {t('common.next')}
           </button>
         ) : (
-          <button
-            type="button"
-            className="flex-1 rounded-xl bg-teal-700 py-4 text-lg font-semibold text-white disabled:opacity-60"
-            disabled={saving}
-            onClick={() => void finish()}
-          >
+          <button type="button" className={`${btnPrimary} flex-1`} disabled={saving} onClick={() => void finish()}>
             {t('setup.finish')}
           </button>
         )}
       </footer>
-    </div>
+    </Screen>
   );
 }
