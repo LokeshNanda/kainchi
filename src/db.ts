@@ -73,6 +73,8 @@ export interface Service extends SyncMeta {
   learnedMinutes?: number;
   /** How many timed visits learnedMinutes rests on. */
   learnedSamples?: number;
+  /** The owner wants durationMinutes used even when visits have been timed. */
+  fixedDuration?: boolean;
 }
 
 /** A service line on a bill. Name, price and commission rule are copied at save time. */

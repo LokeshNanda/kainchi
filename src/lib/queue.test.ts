@@ -110,6 +110,16 @@ describe('serviceTimes', () => {
   });
 });
 
+describe('serviceTimes with a fixed figure', () => {
+  it('keeps the owner\'s minutes even after visits have been timed', () => {
+    const times = serviceTimes([
+      { id: 'colour', durationMinutes: 60, learnedMinutes: 85, learnedSamples: 12, fixedDuration: true },
+      { id: 'cut', durationMinutes: 20, learnedMinutes: 30, learnedSamples: 12, fixedDuration: false },
+    ]);
+    expect(Object.fromEntries(times)).toEqual({ colour: 60, cut: 30 });
+  });
+});
+
 describe('minutesForEntry', () => {
   const times = new Map([
     ['cut', 20],

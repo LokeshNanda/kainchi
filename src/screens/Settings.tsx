@@ -213,6 +213,7 @@ function ServiceForm(props: { salon: Salon; service: Service | null; nextSortOrd
   const [active, setActive] = useState(service?.active ?? true);
   const [minutes, setMinutes] = useState(service?.durationMinutes ? String(service.durationMinutes) : '');
   const [error, setError] = useState<string | null>(null);
+  const [fixed, setFixed] = useState(service?.fixedDuration ?? false);
   const learned = (service?.learnedSamples ?? 0) >= MIN_LEARN_SAMPLES && service?.learnedMinutes;
 
   async function save() {
@@ -225,9 +226,11 @@ function ServiceForm(props: { salon: Salon; service: Service | null; nextSortOrd
     if (durationMinutes !== undefined && (durationMinutes < 1 || durationMinutes > 240)) {
       return setError(t('settings.errDuration'));
     }
+    if (fixed && durationMinutes === undefined) return setError(t('settings.errFixedDuration'));
 
     const fields = {
       durationMinutes,
+      fixedDuration: fixed,
       name: name.trim(),
       nameHi: nameHi.trim(),
       pricePaise,
@@ -264,7 +267,10 @@ function ServiceForm(props: { salon: Salon; service: Service | null; nextSortOrd
           label={t('settings.duration')}
           hint={
             learned
-              ? t('settings.durationLearned', { minutes: learned, count: service?.learnedSamples })
+              ? t(fixed ? 'settings.durationLearnedUnused' : 'settings.durationLearned', {
+                  minutes: learned,
+                  count: service?.learnedSamples,
+                })
               : t('settings.durationHint')
           }
         >
@@ -276,6 +282,7 @@ function ServiceForm(props: { salon: Salon; service: Service | null; nextSortOrd
             onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ''))}
           />
         </Field>
+        <Toggle label={t('settings.fixDuration')} checked={fixed} onChange={setFixed} />
         <CommissionFields type={type} value={value} allowInherit onType={setType} onValue={setValue} />
         <Toggle label={t('settings.showOnEntry')} checked={active} onChange={setActive} />
         <ErrorNote text={error} />

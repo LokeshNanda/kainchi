@@ -116,6 +116,7 @@ alter table public.salons add column if not exists show_prices_on_link boolean;
 alter table public.services add column if not exists duration_minutes integer;
 alter table public.services add column if not exists learned_minutes integer;
 alter table public.services add column if not exists learned_samples integer;
+alter table public.services add column if not exists fixed_duration boolean;
 alter table public.queue_entries add column if not exists service_ids jsonb;
 
 create index if not exists staff_sync on public.staff (salon_id, updated_at);
@@ -629,7 +630,8 @@ as $$
 $$;
 
 -- Minutes a service takes: what timed visits show once there are 5 of them,
--- else the owner's guess, else null. Must match serviceTimes in src/lib/queue.ts.
+-- else the owner's figure, else null. Callers pass no samples for a service
+-- whose owner has fixed its figure. Must match serviceTimes in src/lib/queue.ts.
 create or replace function public.service_minutes(p_duration integer, p_learned integer, p_samples integer)
 returns integer
 language sql
@@ -686,10 +688,16 @@ as $$
       cross join lateral (
         select
           count(*)::int as total,
-          coalesce(sum(public.service_minutes(sv.duration_minutes, sv.learned_minutes, sv.learned_samples)), 0)::int
+          coalesce(sum(public.service_minutes(
+            sv.duration_minutes, sv.learned_minutes,
+            case when coalesce(sv.fixed_duration, false) then 0 else sv.learned_samples end
+          )), 0)::int
             as known_minutes,
           coalesce(bool_or(
-            public.service_minutes(sv.duration_minutes, sv.learned_minutes, sv.learned_samples) is null
+            public.service_minutes(
+            sv.duration_minutes, sv.learned_minutes,
+            case when coalesce(sv.fixed_duration, false) then 0 else sv.learned_samples end
+          ) is null
           ), false) as unmeasured
         from jsonb_array_elements_text(coalesce(q.service_ids, '[]'::jsonb)) as picked_id
         left join public.services sv on sv.id::text = picked_id and sv.salon_id = s.id

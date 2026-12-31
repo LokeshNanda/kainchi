@@ -154,15 +154,15 @@ export function serviceMinutes(entries: QueueEntry[], usual: number): number {
 
 /**
  * Minutes each service takes, by service id: what timed visits show once
- * there are enough of them, else the owner's guess. A service with neither
- * is left out.
+ * there are enough of them, else the owner's figure. The owner's figure wins
+ * outright when they have fixed it. A service with no figure is left out.
  */
 export function serviceTimes(
-  services: Pick<Service, 'id' | 'durationMinutes' | 'learnedMinutes' | 'learnedSamples'>[],
+  services: Pick<Service, 'id' | 'durationMinutes' | 'learnedMinutes' | 'learnedSamples' | 'fixedDuration'>[],
 ): Map<string, number> {
   const times = new Map<string, number>();
   for (const s of services) {
-    const learned = (s.learnedSamples ?? 0) >= MIN_LEARN_SAMPLES ? s.learnedMinutes : undefined;
+    const learned = !s.fixedDuration && (s.learnedSamples ?? 0) >= MIN_LEARN_SAMPLES ? s.learnedMinutes : undefined;
     const minutes = learned ?? s.durationMinutes;
     if (minutes) times.set(s.id, minutes);
   }

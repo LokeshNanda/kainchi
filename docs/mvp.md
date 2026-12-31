@@ -32,6 +32,8 @@ real visits: when a customer is called from the queue and billed for exactly
 one service, the time between is a sample for that service. After 5 samples
 the middle value of the last 20 replaces the owner's figure. Visits under 3
 minutes or over 3 hours are ignored, as are bills with several services.
+The owner can switch a service to "Always use my minutes" to keep their own
+figure. Timing carries on in the background and is shown beside the field.
 
 Prices show on the customer link only if the owner turns that on in Settings.
 The link never shows which services another customer picked.
