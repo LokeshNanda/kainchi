@@ -2,6 +2,23 @@
 
 Status: draft, written before the salon visit. Items marked **OPEN** depend on what we learn there.
 
+## Build status
+
+Last updated 2026-12-31. Everything below runs on one device with no backend.
+
+| Build step (section 9) | State |
+|---|---|
+| 1. Project setup, data model, salon setup flow | Done. Owner sign-in is a device PIN for now. |
+| 2. Counter flow | Done |
+| 3. Offline and sync | App shell is cached and all data is local. **Sync to a server is not built.** |
+| 4. Owner Today and corrections | Done |
+| 5. Day closing | Done |
+| 6. Reports and commission | Done |
+| 7. Hindi, device enrolment, polish | Hindi is drafted and needs a native read. Device enrolment needs the backend. |
+| 8. Pilot | Not started |
+
+Not yet built from this plan: the audit log table (cancellations and corrections are recorded on the bills themselves, but price and rate changes in Settings are not logged), reordering services, and sharing the commission report as an image.
+
 ## 1. Goal
 
 Replace the paper register in a walk-in, low-ticket salon (about 4 staff, 40 customers a day).
