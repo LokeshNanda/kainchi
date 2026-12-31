@@ -55,6 +55,8 @@ export function canUndo(bill: Bill, staffId: string, now: Date = new Date()): bo
   return (
     bill.status === 'active' &&
     bill.staffId === staffId &&
+    // An owner's correction is not the staff member's to undo.
+    bill.replacesBillId === null &&
     now.getTime() - new Date(bill.createdAt).getTime() <= UNDO_WINDOW_MS
   );
 }
@@ -76,4 +78,91 @@ export async function undoBill(billId: string, staffId: string, now: Date = new 
     });
     return true;
   });
+}
+
+/** Recorded as cancelledBy when the owner cancels or corrects an entry. */
+export const OWNER = 'owner';
+
+/** Owner cancels an entry. The bill is kept and marked cancelled. Returns false if it was not active. */
+export async function cancelBill(billId: string, reason: string, now: Date = new Date()): Promise<boolean> {
+  return db.transaction('rw', db.bills, async () => {
+    const bill = await db.bills.get(billId);
+    if (!bill || bill.status !== 'active') return false;
+    await db.bills.update(billId, {
+      status: 'cancelled',
+      cancelledBy: OWNER,
+      cancelReason: reason.trim(),
+      cancelledAt: now.toISOString(),
+      syncedAt: null,
+    });
+    return true;
+  });
+}
+
+export interface CorrectionInput {
+  original: Bill;
+  staff: Staff;
+  services: Service[];
+  paymentMode: PaymentMode;
+  totalPaise: number;
+  now?: Date;
+}
+
+/**
+ * Owner corrects an entry. The original is cancelled and a new bill that
+ * points back to it takes its place on the same business day.
+ *
+ * If the staff member and the services are unchanged, the original lines are
+ * kept, so the prices and commission rates from the day of the sale still
+ * apply. Otherwise the lines are rebuilt from current prices and rates.
+ */
+export async function correctBill(input: CorrectionInput): Promise<Bill> {
+  const { original, staff, services, paymentMode, totalPaise } = input;
+  if (services.length === 0) throw new Error('A bill needs at least one service');
+  const now = input.now ?? new Date();
+
+  const before = original.items.map((i) => i.serviceId).sort();
+  const after = services.map((s) => s.id).sort();
+  const sameLines = staff.id === original.staffId && before.join() === after.join();
+
+  let items = sameLines
+    ? original.items.map((item) => ({ ...item, id: crypto.randomUUID() }))
+    : buildItems(staff, services);
+  const amountChanged = totalPaise !== sumPrice(items);
+  if (amountChanged) items = scaleToTotal(items, totalPaise);
+
+  const bill: Bill = {
+    id: crypto.randomUUID(),
+    salonId: original.salonId,
+    staffId: staff.id,
+    deviceId: getDeviceId(),
+    businessDate: original.businessDate,
+    createdAt: original.createdAt,
+    syncedAt: null,
+    paymentMode,
+    totalPaise: sumPrice(items),
+    commissionPaise: sumCommission(items),
+    priceOverridden: amountChanged || (sameLines && original.priceOverridden),
+    customerPhone: original.customerPhone,
+    status: 'active',
+    replacesBillId: original.id,
+    cancelledBy: null,
+    cancelReason: null,
+    cancelledAt: null,
+    items,
+  };
+
+  await db.transaction('rw', db.bills, async () => {
+    const current = await db.bills.get(original.id);
+    if (!current || current.status !== 'active') throw new Error('This entry can no longer be corrected');
+    await db.bills.update(original.id, {
+      status: 'cancelled',
+      cancelledBy: OWNER,
+      cancelReason: 'corrected',
+      cancelledAt: now.toISOString(),
+      syncedAt: null,
+    });
+    await db.bills.add(bill);
+  });
+  return bill;
 }

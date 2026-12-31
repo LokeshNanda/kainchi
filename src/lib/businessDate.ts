@@ -13,3 +13,18 @@ export function businessDate(now: Date, cutoff: string): string {
   const dd = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
+
+/** Moves a "YYYY-MM-DD" date by a number of days. */
+export function shiftDate(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const shifted = new Date(y, m - 1, d + days);
+  const mm = String(shifted.getMonth() + 1).padStart(2, '0');
+  const dd = String(shifted.getDate()).padStart(2, '0');
+  return `${shifted.getFullYear()}-${mm}-${dd}`;
+}
+
+/** A "YYYY-MM-DD" date as a local Date, for display. */
+export function toLocalDate(date: string): Date {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}

@@ -27,5 +27,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // The flow tests drive the whole app, including the 2-second Saved screen.
+    testTimeout: 20000,
   },
 });

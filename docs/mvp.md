@@ -53,6 +53,7 @@ The data model below leaves room for the Phase 2 and 3 items.
 | Owner | Account login on their own phone | Everything |
 | Staff | 4-digit PIN on an enrolled device | Add entries, see own entries and earnings |
 
+- **Current state of the build:** there is no account login yet. The owner screens open with a 4-digit owner PIN chosen during setup, checked on the device. This is a stand-in until owner login and sync are built.
 - A **device** is enrolled into a salon once, by the owner (scan a QR code or open a link from the owner's phone). After that it shows the counter screen.
 - The shared counter phone and a staff member's own phone are the same thing to the system: an enrolled device where staff identify by PIN.
 - In "owner only" mode, enrolled devices can view but not add.

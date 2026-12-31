@@ -19,6 +19,12 @@ export interface Salon {
   defaultCommissionType: CommissionType;
   /** Basis points for percent (4000 = 40%), paise for fixed_per_service, 0 for none. */
   defaultCommissionValue: number;
+  /**
+   * Opens the owner screens on this device. A stand-in until real owner
+   * login exists. Missing on salons created before owner screens were added.
+   */
+  ownerPinSalt?: string;
+  ownerPinHash?: string;
   createdAt: string;
 }
 

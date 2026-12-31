@@ -10,6 +10,7 @@ type User = ReturnType<typeof userEvent.setup>;
 
 async function runSetup(user: User, opts: { allowOverride?: boolean } = {}) {
   await user.type(await screen.findByLabelText('Salon name'), 'Raj Salon');
+  await user.type(screen.getByLabelText(/Owner PIN/), '0000');
   await user.click(screen.getByRole('button', { name: 'Next' }));
 
   if (opts.allowOverride) await user.click(screen.getByLabelText(/Staff can change the amount/));
@@ -20,6 +21,9 @@ async function runSetup(user: User, opts: { allowOverride?: boolean } = {}) {
 
   await user.type(screen.getByLabelText('Name'), 'Imran');
   await user.type(screen.getByLabelText('4-digit PIN'), '1234');
+  await user.click(screen.getByRole('button', { name: 'Add staff' }));
+  await user.type(screen.getByLabelText('Name'), 'Sameer');
+  await user.type(screen.getByLabelText('4-digit PIN'), '5678');
   await user.click(screen.getByRole('button', { name: 'Add staff' }));
   await user.click(screen.getByRole('button', { name: 'Start using Kainchi' }));
 }
@@ -151,5 +155,109 @@ describe('undoBill', () => {
     expect(await undoBill(bill.id, bill.staffId, late)).toBe(false);
     expect(await undoBill(bill.id, 'someone-else')).toBe(false);
     expect((await db.bills.get(bill.id))?.status).toBe('active');
+  });
+});
+
+describe('owner screens', () => {
+  /** Records one Rs 100 cash haircut by Imran, then opens the owner screen. */
+  async function billThenOpenOwner(user: User, ownerPin = '0000') {
+    await runSetup(user);
+    await signIn(user);
+    await user.click(await screen.findByRole('button', { name: 'Haircut ₹100' }));
+    await user.click(screen.getByRole('button', { name: 'Cash' }));
+    await screen.findByText('Who are you?', {}, { timeout: 4000 });
+    await user.click(screen.getByRole('button', { name: 'Owner' }));
+    for (const digit of ownerPin) await user.click(screen.getByRole('button', { name: digit }));
+  }
+
+  it('keeps the owner screen behind the owner PIN', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await billThenOpenOwner(user, '1234');
+
+    expect(await screen.findByText('Wrong PIN. Try again.')).toBeInTheDocument();
+    expect(screen.queryByText('Total income')).not.toBeInTheDocument();
+  });
+
+  it('shows the day totals with the cash and UPI split', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await billThenOpenOwner(user);
+
+    await waitFor(() => expect(screen.getByTestId('owner-total')).toHaveTextContent('₹100'));
+    expect(screen.getByTestId('owner-cash')).toHaveTextContent('₹100');
+    expect(screen.getByTestId('owner-upi')).toHaveTextContent('₹0');
+    expect(screen.getByTestId('owner-customers')).toHaveTextContent('1');
+    expect(screen.getByText(/Commission: ₹40/)).toBeInTheDocument();
+  });
+
+  it('corrects the payment mode by replacing the bill, keeping its lines and commission', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await billThenOpenOwner(user);
+
+    await user.click(await screen.findByRole('button', { name: 'Haircut ₹100' }));
+    await user.click(await screen.findByRole('radio', { name: 'UPI' }));
+    await user.click(screen.getByRole('button', { name: 'Save correction' }));
+
+    await waitFor(() => expect(screen.getByTestId('owner-upi')).toHaveTextContent('₹100'));
+    expect(screen.getByTestId('owner-cash')).toHaveTextContent('₹0');
+    expect(screen.getByTestId('owner-customers')).toHaveTextContent('1');
+
+    const bills = await db.bills.toArray();
+    expect(bills).toHaveLength(2);
+    const old = bills.find((b) => b.status === 'cancelled')!;
+    const fresh = bills.find((b) => b.status === 'active')!;
+    expect(old).toMatchObject({ paymentMode: 'cash', cancelledBy: 'owner', cancelReason: 'corrected' });
+    expect(fresh).toMatchObject({
+      paymentMode: 'upi',
+      replacesBillId: old.id,
+      staffId: old.staffId,
+      businessDate: old.businessDate,
+      totalPaise: 10000,
+      commissionPaise: 4000,
+      priceOverridden: false,
+    });
+  });
+
+  it('moves a bill to another staff member and changes the amount', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await billThenOpenOwner(user);
+
+    await user.click(await screen.findByRole('button', { name: 'Haircut ₹100' }));
+    await user.click(await screen.findByRole('radio', { name: 'Sameer' }));
+    const amount = screen.getByLabelText('Amount charged (₹)');
+    await user.clear(amount);
+    await user.type(amount, '90');
+    await user.click(screen.getByRole('button', { name: 'Save correction' }));
+
+    await waitFor(() => expect(screen.getByTestId('owner-total')).toHaveTextContent('₹90'));
+    const sameer = (await db.staff.toArray()).find((s) => s.name === 'Sameer')!;
+    const fresh = (await db.bills.toArray()).find((b) => b.status === 'active')!;
+    expect(fresh).toMatchObject({ staffId: sameer.id, totalPaise: 9000, commissionPaise: 3600, priceOverridden: true });
+    expect(screen.getByText('Amount changed')).toBeInTheDocument();
+  });
+
+  it('cancels a bill only with a reason, and takes it out of the totals', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await billThenOpenOwner(user);
+
+    await user.click(await screen.findByRole('button', { name: 'Haircut ₹100' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel this entry' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel entry' }));
+    expect(await screen.findByText('Enter a reason')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Reason for cancelling'), 'Entered twice');
+    await user.click(screen.getByRole('button', { name: 'Cancel entry' }));
+
+    // Wait for the list first: the totals read as zero while the screen is still loading.
+    expect(await screen.findByText('Cancelled: Entered twice')).toBeInTheDocument();
+    expect(screen.getByTestId('owner-total')).toHaveTextContent('₹0');
+    expect(screen.getByTestId('owner-customers')).toHaveTextContent('0');
+    const bills = await db.bills.toArray();
+    expect(bills).toHaveLength(1);
+    expect(bills[0]).toMatchObject({ status: 'cancelled', cancelledBy: 'owner', cancelReason: 'Entered twice' });
   });
 });

@@ -8,9 +8,10 @@ const TILE_COLOURS = ['bg-teal-700', 'bg-indigo-700', 'bg-amber-700', 'bg-rose-7
 interface Props {
   salon: Salon;
   onPick: (staff: Staff) => void;
+  onOwner: () => void;
 }
 
-export default function StaffTiles({ salon, onPick }: Props) {
+export default function StaffTiles({ salon, onPick, onOwner }: Props) {
   const { t } = useTranslation();
   const staff = useLiveQuery(
     async () => (await db.staff.where('salonId').equals(salon.id).sortBy('sortOrder')).filter((s) => s.active),
@@ -50,6 +51,15 @@ export default function StaffTiles({ salon, onPick }: Props) {
             <span className="max-w-full truncate text-xl font-semibold">{s.name}</span>
           </button>
         ))}
+      </div>
+      <div className="mt-auto pt-8 text-center">
+        <button
+          type="button"
+          className="rounded-full border border-stone-300 bg-white px-6 py-3 font-semibold text-stone-700"
+          onClick={onOwner}
+        >
+          {t('counter.owner')}
+        </button>
       </div>
     </div>
   );

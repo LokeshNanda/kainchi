@@ -44,6 +44,7 @@ export default function Setup() {
 
   const [salonName, setSalonName] = useState('');
   const [lang, setLangState] = useState<Lang>(currentLang());
+  const [ownerPin, setOwnerPin] = useState('');
   const [services, setServices] = useState<DraftService[]>(() =>
     PRESET_SERVICES.map((p) => ({
       key: crypto.randomUUID(),
@@ -74,6 +75,7 @@ export default function Setup() {
 
   function validate(current: number): string | null {
     if (current === 1 && !salonName.trim()) return t('setup.errSalonName');
+    if (current === 1 && !isValidPin(ownerPin)) return t('setup.errOwnerPin');
     if (current === 2) {
       const ok =
         chosenServices.length > 0 && chosenServices.every((s) => s.name.trim() && parseRupees(s.price) !== null);
@@ -109,6 +111,8 @@ export default function Setup() {
 
     const now = new Date().toISOString();
     const commissionValue = parseCommission(payType, payValue) ?? 0;
+    const ownerPinSalt = newSalt();
+    const ownerPinHash = await hashPin(ownerPin, ownerPinSalt);
     const salon: Salon = {
       id: crypto.randomUUID(),
       name: salonName.trim(),
@@ -118,6 +122,8 @@ export default function Setup() {
       allowPriceOverride: allowOverride,
       defaultCommissionType: payType,
       defaultCommissionValue: commissionValue,
+      ownerPinSalt,
+      ownerPinHash,
       createdAt: now,
     };
     const serviceRows: Service[] = chosenServices.map((s, i) => ({
@@ -197,6 +203,17 @@ export default function Setup() {
                 ))}
               </div>
             </div>
+            <label className="block space-y-2">
+              <span className="font-medium">{t('setup.ownerPin')}</span>
+              <input
+                className={inputClass}
+                inputMode="numeric"
+                maxLength={4}
+                value={ownerPin}
+                onChange={(e) => setOwnerPin(e.target.value.replace(/\D/g, ''))}
+              />
+              <span className="block text-stone-600">{t('setup.ownerPinHint')}</span>
+            </label>
           </>
         )}
 

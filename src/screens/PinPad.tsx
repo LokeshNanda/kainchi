@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Staff } from '../db';
-import { hashPin } from '../lib/pin';
 
 interface Props {
-  staff: Staff;
+  title: string;
+  subtitle: string;
+  /** Called with the 4 digits. Resolve true to accept the PIN. */
+  verify: (pin: string) => Promise<boolean>;
   onSuccess: () => void;
   onBack: () => void;
 }
 
 const keyClass = 'h-18 rounded-2xl bg-white text-3xl font-semibold shadow-sm active:bg-stone-200';
 
-export default function PinPad({ staff, onSuccess, onBack }: Props) {
+export default function PinPad({ title, subtitle, verify, onSuccess, onBack }: Props) {
   const { t } = useTranslation();
   const [pin, setPin] = useState('');
   const [wrong, setWrong] = useState(false);
@@ -25,7 +26,7 @@ export default function PinPad({ staff, onSuccess, onBack }: Props) {
     if (next.length < 4) return;
 
     setChecking(true);
-    const ok = (await hashPin(next, staff.pinSalt)) === staff.pinHash;
+    const ok = await verify(next);
     setChecking(false);
     if (ok) {
       onSuccess();
@@ -42,8 +43,8 @@ export default function PinPad({ staff, onSuccess, onBack }: Props) {
       </button>
       <div className="flex flex-1 flex-col items-center justify-center gap-6">
         <div className="text-center">
-          <p className="text-2xl font-bold">{staff.name}</p>
-          <p className="text-lg text-stone-600">{t('pin.enter')}</p>
+          <p className="text-2xl font-bold">{title}</p>
+          <p className="text-lg text-stone-600">{subtitle}</p>
         </div>
         <div className="flex gap-4" aria-hidden="true">
           {[0, 1, 2, 3].map((i) => (
