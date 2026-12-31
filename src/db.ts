@@ -8,7 +8,16 @@ export type CommissionType = 'percent' | 'fixed_per_service' | 'none';
 export type PaymentMode = 'cash' | 'upi';
 export type Lang = 'en' | 'hi';
 
-export interface Salon {
+/**
+ * Present on every synced row. 1 means the row has local changes the server
+ * has not seen. It is set automatically on every local write (see the hooks
+ * at the end of this file), so code that writes rows never touches it.
+ */
+export interface SyncMeta {
+  dirty?: 0 | 1;
+}
+
+export interface Salon extends SyncMeta {
   id: string;
   name: string;
   language: Lang;
@@ -27,10 +36,12 @@ export interface Salon {
   ownerPinHash?: string;
   /** Usual minutes one customer takes, for queue wait estimates. Missing means the default. */
   avgServiceMinutes?: number;
+  /** The hard-to-guess part of the customer link, /q/<slug>. Set once the owner signs in. */
+  publicSlug?: string;
   createdAt: string;
 }
 
-export interface Staff {
+export interface Staff extends SyncMeta {
   id: string;
   salonId: string;
   name: string;
@@ -44,7 +55,7 @@ export interface Staff {
   createdAt: string;
 }
 
-export interface Service {
+export interface Service extends SyncMeta {
   id: string;
   salonId: string;
   name: string;
@@ -68,7 +79,7 @@ export interface BillItem {
   commissionPaise: number;
 }
 
-export interface Bill {
+export interface Bill extends SyncMeta {
   id: string;
   salonId: string;
   staffId: string;
@@ -94,7 +105,7 @@ export interface Bill {
  * after a reopen adds a new row, and the latest row for a date decides
  * whether that day is closed.
  */
-export interface DayClose {
+export interface DayClose extends SyncMeta {
   id: string;
   salonId: string;
   businessDate: string;
@@ -110,7 +121,7 @@ export interface DayClose {
 export type QueueStatus = 'waiting' | 'serving' | 'done' | 'left';
 
 /** A walk-in customer waiting their turn. Tokens restart at 1 each business day. */
-export interface QueueEntry {
+export interface QueueEntry extends SyncMeta {
   id: string;
   salonId: string;
   businessDate: string;
@@ -153,6 +164,58 @@ db.version(2).stores({
 db.version(3).stores({
   queueEntries: 'id, businessDate',
 });
+
+/** Every table that syncs to the server. */
+export const SYNCED_TABLES = ['salon', 'staff', 'services', 'bills', 'dayCloses', 'queueEntries'] as const;
+export type SyncedTable = (typeof SYNCED_TABLES)[number];
+
+db.version(4)
+  .stores({
+    salon: 'id, dirty',
+    staff: 'id, salonId, dirty',
+    services: 'id, salonId, dirty',
+    bills: 'id, businessDate, [staffId+businessDate], dirty',
+    dayCloses: 'id, businessDate, dirty',
+    queueEntries: 'id, businessDate, dirty',
+  })
+  .upgrade(async (tx) => {
+    // Nothing on this device has been sent to a server yet.
+    for (const name of SYNCED_TABLES) await tx.table(name).toCollection().modify({ dirty: 1 });
+  });
+
+// Writes made while applying server data carry this mark on their transaction
+// and are left alone by the hooks below.
+const REMOTE = Symbol('remote write');
+type Marked = { [REMOTE]?: boolean };
+
+let onLocalChange: (() => void) | null = null;
+
+/** Registers the function called after any local write, so sync can push soon after. */
+export function setLocalChangeListener(listener: (() => void) | null): void {
+  onLocalChange = listener;
+}
+
+for (const name of SYNCED_TABLES) {
+  const table = db.table(name);
+  table.hook('creating', (_key, row: SyncMeta, tx) => {
+    if ((tx as Marked)[REMOTE]) return;
+    row.dirty = 1;
+    onLocalChange?.();
+  });
+  table.hook('updating', (changes, _key, _row, tx) => {
+    if ((tx as Marked)[REMOTE]) return;
+    onLocalChange?.();
+    return 'dirty' in changes ? undefined : { dirty: 1 };
+  });
+}
+
+/** Runs writes that come from the server, or that record a completed push, without marking rows dirty. */
+export function remoteWrite<T>(tables: SyncedTable[], work: () => Promise<T>): Promise<T> {
+  return db.transaction('rw', tables, async (tx) => {
+    (tx as Marked)[REMOTE] = true;
+    return work();
+  });
+}
 
 const DEVICE_KEY = 'kainchi.deviceId';
 

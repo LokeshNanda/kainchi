@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Clock, MonitorSmartphone, Trash2, Undo2, UserPlus, Users } from 'lucide-react';
 import type { Salon } from '../db';
-import { backToWaiting, markLeft, roundWait, startServing } from '../lib/queue';
+import { backToWaiting, joinQueue, markLeft, roundWait, startServing } from '../lib/queue';
 import { Avatar, EmptyState, Screen, SectionTitle, TopBar, btnPrimary, card } from '../ui';
 import QueueJoin from './QueueJoin';
 import { useQueue } from './useQueue';
@@ -35,7 +35,14 @@ export default function Queue({ salon, onBack, onBoard }: Props) {
     return (
       <Screen>
         <TopBar title={t('queue.add')} backLabel={t('common.back')} onBack={() => setAdding(false)} />
-        <QueueJoin salon={salon} staff={queue.staff} submitLabel={t('queue.join')} onJoined={() => setAdding(false)} />
+        <QueueJoin
+          staff={queue.staff}
+          submitLabel={t('queue.join')}
+          onSubmit={async (values) => {
+            await joinQueue({ salon, ...values });
+            setAdding(false);
+          }}
+        />
       </Screen>
     );
   }

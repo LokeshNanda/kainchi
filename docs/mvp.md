@@ -8,13 +8,13 @@ Last updated 2026-12-31. Everything below runs on one device with no backend.
 
 | Build step (section 9) | State |
 |---|---|
-| 1. Project setup, data model, salon setup flow | Done. Owner sign-in is a device PIN for now. |
+| 1. Project setup, data model, salon setup flow | Done. The owner screens open with a device PIN. The owner's account is an email sign-in, used for sync. |
 | 2. Counter flow | Done |
-| 3. Offline and sync | App shell is cached and all data is local. **Sync to a server is not built.** |
+| 3. Offline and sync | Done. All data is local and syncs both ways to Supabase once the owner signs in (Settings, Online). |
 | 4. Owner Today and corrections | Done |
 | 5. Day closing | Done |
 | 6. Reports and commission | Done |
-| 7. Hindi, device enrolment, polish | Hindi is drafted and needs a native read. Device enrolment needs the backend. |
+| 7. Hindi, device enrolment, polish | Hindi is drafted and needs a native read. A second phone is added by signing in on it from the setup screen, which brings the salon down. There is no per-device enrol or revoke yet. |
 | 8. Pilot | Not started |
 
 ### Phase 2 (queue)
@@ -23,7 +23,7 @@ Last updated 2026-12-31. Everything below runs on one device with no backend.
 |---|---|
 | Live queue on the counter device | Done. Add walk-ins, call them to a chair, wait estimates, and the bill finishes the customer. |
 | Customer screen with self check-in | Done, on a salon device turned toward customers. |
-| Customer link and QR code | **Not built.** A customer's own phone can only see the queue through a server, so this waits for sync (step 3). |
+| Customer link and QR code | Done. `/q/<code>` shows the live queue from the server and lets a customer join. The QR code is in Settings, Online, and on the customer screen. |
 | WhatsApp "your turn is next" message | Skipped for now because of the per-message cost. |
 
 How the queue works:
@@ -32,6 +32,17 @@ How the queue works:
 - A staff member serves one queue customer at a time. Saving a bill finishes the customer they are serving, and undoing that bill puts the customer back in the chair.
 - Wait estimates treat each working staff member as a chair. They use the salon's "usual minutes per customer" setting (default 20) until three customers have been timed that day, then the day's real average.
 - Managing the queue needs no PIN, the same as the staff tiles.
+- Queue order is arrival time. Tokens are labels: the counter gives 1 upward and the customer link gives 501 upward, so the two never clash while the counter phone is offline.
+- The customer link shows first names, tokens and staff names only. It reads through two database functions and has no access to the tables.
+
+How sync works:
+
+- The device stays the source the app reads and writes. Every local write marks its row as changed, and sync pushes changed rows and pulls rows the server changed since the last pull.
+- A row with unsent local changes is never overwritten by a pull. The local change is pushed and wins.
+- Sync runs after each change, every 30 seconds while the app is open, and when the phone comes back online.
+- Rows are never deleted on either side.
+- The server schema is `supabase/schema.sql`. Each owner can read and write only their own salon, enforced by row-level security.
+- Known limits: one salon per owner account is assumed. Business dates on the customer link assume Indian time. Bill lines are stored as JSON on the bill, not as a separate table.
 
 Not yet built from this plan: the audit log table (cancellations and corrections are recorded on the bills themselves, but price and rate changes in Settings are not logged), reordering services, and sharing the commission report as an image.
 

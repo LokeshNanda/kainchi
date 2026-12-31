@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, UserPlus } from 'lucide-react';
 import type { QueueEntry, Salon } from '../db';
-import { roundWait } from '../lib/queue';
+import { joinQueue, roundWait } from '../lib/queue';
+import { customerLink } from '../lib/sync';
 import { Avatar, BrandMark, Screen, TopBar } from '../ui';
 import { waitLabel } from './Queue';
+import QrCode from './QrCode';
 import QueueJoin from './QueueJoin';
 import { useQueue } from './useQueue';
 
@@ -39,10 +41,10 @@ export default function QueueBoard({ salon, onBack }: Props) {
       <Screen>
         <TopBar title={t('queue.joinSelf')} backLabel={t('common.back')} onBack={() => setJoining(false)} />
         <QueueJoin
-          salon={salon}
           staff={queue.staff}
           submitLabel={t('queue.joinSelf')}
-          onJoined={(entry) => {
+          onSubmit={async (values) => {
+            const entry = await joinQueue({ salon, ...values });
             setJoining(false);
             setTicket(entry);
           }}
@@ -148,9 +150,16 @@ export default function QueueBoard({ salon, onBack }: Props) {
         )}
       </section>
 
+      {salon.publicSlug && (
+        <div className="mt-6 flex items-center gap-4 rounded-3xl bg-white/8 p-3 ring-1 ring-white/10">
+          <QrCode value={customerLink(salon.publicSlug)} className="h-24 w-24 shrink-0 rounded-2xl bg-white p-1.5" />
+          <p className="min-w-0 flex-1 text-sm text-white/85">{t('online.scanHint')}</p>
+        </div>
+      )}
+
       <button
         type="button"
-        className="sticky bottom-4 mt-6 flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-brass-bright px-5 text-lg font-semibold text-brand-deep shadow-lift transition duration-150 active:scale-[0.98]"
+        className="sticky bottom-4 mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-brass-bright px-5 text-lg font-semibold text-brand-deep shadow-lift transition duration-150 active:scale-[0.98]"
         onClick={() => setJoining(true)}
       >
         <UserPlus aria-hidden="true" className="h-5 w-5" />

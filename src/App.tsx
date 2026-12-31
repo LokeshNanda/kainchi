@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
 import { db, type Bill, type Salon, type Staff } from './db';
 import { businessDate } from './lib/businessDate';
 import { hashPin, newSalt } from './lib/pin';
+import { startSync } from './lib/sync';
 import Setup from './screens/Setup';
 import StaffTiles from './screens/StaffTiles';
 import PinPad from './screens/PinPad';
@@ -50,6 +51,7 @@ async function verifyOwnerPin(salon: Salon, pin: string): Promise<boolean> {
 export default function App() {
   const { t } = useTranslation();
   const [view, setView] = useState<View>({ name: 'tiles' });
+  useEffect(() => startSync(), []);
   // undefined while loading, null when this device has no salon yet.
   const salon = useLiveQuery(async () => (await db.salon.toCollection().first()) ?? null);
 

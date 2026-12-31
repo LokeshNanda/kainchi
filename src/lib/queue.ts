@@ -10,9 +10,21 @@ const OVERRUN_MINUTES = 2;
 /** Timed customers needed before today's real pace replaces the salon's usual figure. */
 const MIN_SAMPLES = 3;
 
-/** The queue for one business day, in token order. */
+/**
+ * Tokens above this are given by the server to customers who join from the
+ * customer link. The counter stays at or below it, so the two can never hand
+ * out the same number, even while the counter phone is offline.
+ */
+export const WEB_TOKEN_BASE = 500;
+
+/** Arrival order. Tokens are only labels, since counter and link tokens come from separate ranges. */
+export function byArrival(a: QueueEntry, b: QueueEntry): number {
+  return a.joinedAt.localeCompare(b.joinedAt) || a.token - b.token;
+}
+
+/** The queue for one business day, in arrival order. */
 export async function queueFor(date: string): Promise<QueueEntry[]> {
-  return db.queueEntries.where('businessDate').equals(date).sortBy('token');
+  return (await db.queueEntries.where('businessDate').equals(date).toArray()).sort(byArrival);
 }
 
 export interface JoinInput {
@@ -33,7 +45,7 @@ export async function joinQueue(input: JoinInput): Promise<QueueEntry> {
       id: crypto.randomUUID(),
       salonId: input.salon.id,
       businessDate: date,
-      token: (today[today.length - 1]?.token ?? 0) + 1,
+      token: Math.max(0, ...today.map((e) => e.token).filter((n) => n <= WEB_TOKEN_BASE)) + 1,
       name: input.name.trim(),
       phone: input.phone?.trim() || null,
       preferredStaffId: input.preferredStaffId ?? null,
@@ -132,7 +144,7 @@ export function serviceMinutes(entries: QueueEntry[], usual: number): number {
  * Estimated minutes until each waiting customer is called, by entry id.
  *
  * Each working staff member is a chair. A chair serving someone frees up when
- * the usual time has passed. Customers are seated in token order, on the
+ * the usual time has passed. Customers are seated in arrival order, on the
  * chair of the staff member they asked for or else the one that frees first.
  */
 export function estimateWaits(
@@ -148,7 +160,7 @@ export function estimateWaits(
     const elapsed = (now.getTime() - new Date(e.startedAt).getTime()) / 60_000;
     freeIn.set(e.staffId, Math.max(minutesEach - elapsed, OVERRUN_MINUTES));
   }
-  const waiting = entries.filter((e) => e.status === 'waiting').sort((a, b) => a.token - b.token);
+  const waiting = entries.filter((e) => e.status === 'waiting').sort(byArrival);
   for (const e of waiting) {
     if (freeIn.size === 0) {
       waits.set(e.id, 0);
@@ -178,6 +190,7 @@ export function waitForNewcomer(
     id: 'newcomer',
     status: 'waiting',
     token: Number.MAX_SAFE_INTEGER,
+    joinedAt: '9999',
     preferredStaffId: null,
   } as QueueEntry;
   return estimateWaits([...entries, phantom], workingStaffIds, now, minutesEach).get('newcomer') ?? 0;

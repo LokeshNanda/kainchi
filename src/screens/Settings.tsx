@@ -8,6 +8,7 @@ import { commissionInputText, parseCommissionInput } from '../lib/commission';
 import { formatRupees, parseRupees } from '../lib/money';
 import { hashPin, isValidPin, newSalt } from '../lib/pin';
 import { DEFAULT_SERVICE_MINUTES } from '../lib/queue';
+import Online from './Online';
 import { Avatar, ErrorNote, Field, Notice, Screen, Toggle, TopBar, btnPrimary, card, chip, inputClass, segment, segmentTrack } from '../ui';
 
 interface Props {
@@ -15,7 +16,7 @@ interface Props {
   onBack: () => void;
 }
 
-type Tab = 'services' | 'staff' | 'salon';
+type Tab = 'services' | 'staff' | 'salon' | 'online';
 
 const rowClass = `${card} flex w-full items-center gap-3 p-4 text-left transition duration-150 active:scale-[0.98] active:bg-brand-soft`;
 
@@ -51,8 +52,8 @@ export default function Settings({ salon, onBack }: Props) {
 
   return (
     <Page title={t('owner.settings')} onBack={onBack}>
-      <div className={`${segmentTrack} mb-5 grid-cols-3`} role="tablist">
-        {(['services', 'staff', 'salon'] as const).map((name) => (
+      <div className={`${segmentTrack} mb-5 grid-cols-4`} role="tablist">
+        {(['services', 'staff', 'salon', 'online'] as const).map((name) => (
           <button
             key={name}
             type="button"
@@ -61,7 +62,7 @@ export default function Settings({ salon, onBack }: Props) {
             onClick={() => setTab(name)}
             className={segment(tab === name)}
           >
-            {t(`settings.${name}`)}
+            {name === 'online' ? t('online.tab') : t(`settings.${name}`)}
           </button>
         ))}
       </div>
@@ -121,6 +122,7 @@ export default function Settings({ salon, onBack }: Props) {
       )}
 
       {tab === 'salon' && <SalonForm salon={salon} />}
+      {tab === 'online' && <Online salon={salon} />}
     </Page>
   );
 }

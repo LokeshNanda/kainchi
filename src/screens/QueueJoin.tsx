@@ -1,20 +1,24 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UserPlus } from 'lucide-react';
-import type { QueueEntry, Salon, Staff } from '../db';
-import { joinQueue } from '../lib/queue';
 import { Avatar, ErrorNote, Field, btnPrimary, chip, inputClass } from '../ui';
 
+export interface JoinValues {
+  name: string;
+  phone: string | null;
+  preferredStaffId: string | null;
+}
+
 interface Props {
-  salon: Salon;
   /** Staff the customer can ask for. */
-  staff: Staff[];
+  staff: { id: string; name: string }[];
   submitLabel: string;
-  onJoined: (entry: QueueEntry) => void;
+  /** Adds the customer. A rejected promise shows its message under the form. */
+  onSubmit: (values: JoinValues) => Promise<void>;
 }
 
 /** Name, optional phone and staff preference for a customer joining the queue. */
-export default function QueueJoin({ salon, staff, submitLabel, onJoined }: Props) {
+export default function QueueJoin({ staff, submitLabel, onSubmit }: Props) {
   const { t } = useTranslation();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -27,7 +31,9 @@ export default function QueueJoin({ salon, staff, submitLabel, onJoined }: Props
     if (!name.trim()) return setError(t('queue.errName'));
     setBusy(true);
     try {
-      onJoined(await joinQueue({ salon, name, phone, preferredStaffId: preferred }));
+      await onSubmit({ name: name.trim(), phone: phone.trim() || null, preferredStaffId: preferred });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -49,6 +55,7 @@ export default function QueueJoin({ salon, staff, submitLabel, onJoined }: Props
             setName(e.target.value);
             setError(null);
           }}
+          maxLength={40}
           autoComplete="off"
           autoFocus
         />
