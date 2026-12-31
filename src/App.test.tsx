@@ -549,7 +549,9 @@ describe('queue', () => {
     // Imran takes the next customer from the entry screen itself.
     await signIn(user);
     await user.click(await screen.findByRole('button', { name: 'Take' }));
-    expect(await screen.findByText('#1 Ravi')).toBeInTheDocument();
+    // "#1 Ravi" is on screen before and after, so wait for the label that only the taken state has.
+    await screen.findByText('Serving');
+    expect(screen.getByText('#1 Ravi')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Haircut ₹100' }));
     await user.click(screen.getByRole('button', { name: 'Cash' }));
     await user.click(await screen.findByRole('button', { name: 'Undo' }));

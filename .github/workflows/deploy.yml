@@ -21,8 +21,7 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      # One flow test races the 2-second "Saved" screen on a slow runner, so a failed test gets one more try.
-      - run: npm test -- --retry=1
+      - run: npm test
 
       # A build without these still works on the device but has no sign-in,
       # backup or customer link, so a deploy stops here and says why.
