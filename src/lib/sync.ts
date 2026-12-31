@@ -304,7 +304,7 @@ export function startSync(): void {
 export async function sendSignInLink(email: string): Promise<string | null> {
   const { error } = await supabase!.auth.signInWithOtp({
     email: email.trim(),
-    options: { emailRedirectTo: window.location.origin },
+    options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL },
   });
   return error ? error.message : null;
 }
@@ -362,5 +362,5 @@ export async function joinPublicQueue(input: {
 
 /** The address customers open, for a salon that has a slug. */
 export function customerLink(slug: string): string {
-  return `${window.location.origin}/q/${slug}`;
+  return `${window.location.origin}${import.meta.env.BASE_URL}q/${slug}`;
 }

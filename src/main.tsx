@@ -10,7 +10,9 @@ import App from './App';
 import PublicQueue from './screens/PublicQueue';
 
 // The customer link, /q/<slug>, is its own small page. It never opens the salon's local data.
-const publicSlug = /^\/q\/([a-z0-9]+)\/?$/.exec(window.location.pathname)?.[1];
+// BASE_URL is where the app is served from: "/" or a sub-path such as "/kainchi/".
+const path = window.location.pathname.slice(import.meta.env.BASE_URL.length - 1);
+const publicSlug = /^\/q\/([a-z0-9]+)\/?$/.exec(path)?.[1];
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

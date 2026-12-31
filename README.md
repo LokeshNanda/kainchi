@@ -39,5 +39,24 @@ queue link all need a Supabase project.
 4. Restart `npm run dev`, then in the app go to Owner, Settings, Online and
    sign in with an email address.
 
-The host must serve `index.html` for unknown paths, because the customer link
-is `/q/<code>`.
+The customer link is `/q/<code>`, a path with no file behind it. The build
+writes `404.html` as a copy of `index.html`, which is how GitHub Pages serves
+the app for such paths. Other hosts need a rule that serves `index.html` for
+unknown paths.
+
+## Deployment
+
+Pushing to `main` runs the tests, builds, and publishes to GitHub Pages
+(`.github/workflows/deploy.yml`). One-time setup in the GitHub repository:
+
+1. Settings, Pages: set Source to "GitHub Actions".
+2. Settings, Secrets and variables, Actions, Variables tab: add
+   `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` as repository
+   variables. They are variables and not secrets because both values are
+   shipped to every visitor's browser anyway.
+3. In Supabase, add the site address (for example
+   `https://<user>.github.io/kainchi/`) to Authentication, URL Configuration,
+   Redirect URLs, and set it as the Site URL.
+
+The site is served from `/<repository name>/`. If you move to your own domain,
+change `VITE_BASE` in the workflow to `/`.
