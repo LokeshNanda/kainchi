@@ -119,6 +119,7 @@ alter table public.services add column if not exists learned_samples integer;
 alter table public.services add column if not exists fixed_duration boolean;
 alter table public.queue_entries add column if not exists service_ids jsonb;
 alter table public.staff add column if not exists is_owner boolean;
+alter table public.staff add column if not exists away_date date;
 
 create index if not exists staff_sync on public.staff (salon_id, updated_at);
 create index if not exists services_sync on public.services (salon_id, updated_at);
@@ -656,7 +657,9 @@ as $$
     'staff', coalesce((
       select jsonb_agg(jsonb_build_object('id', st.id, 'name', st.name) order by st.sort_order)
       from public.staff st
+      -- Staff marked away today are not offered and do not count as a chair.
       where st.salon_id = s.id and st.active
+        and st.away_date is distinct from public.salon_business_date(s.day_cutoff_time)
     ), '[]'::jsonb),
     -- Prices go out only when the owner has switched that on.
     'services', coalesce((
@@ -755,6 +758,7 @@ begin
   if p_preferred_staff_id is not null and not exists (
     select 1 from public.staff
     where id = p_preferred_staff_id and salon_id = v_salon.id and active
+      and away_date is distinct from public.salon_business_date(v_salon.day_cutoff_time)
   ) then
     p_preferred_staff_id := null;
   end if;

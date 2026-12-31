@@ -60,6 +60,11 @@ export interface Staff extends SyncMeta {
    * pinHash are empty and never read), and is left out of the commission share.
    */
   isOwner?: boolean;
+  /**
+   * The business date this person is away for (a break, or a day off). They
+   * are away only while it equals today, so it wears off when the day ends.
+   */
+  awayDate?: string | null;
   createdAt: string;
 }
 

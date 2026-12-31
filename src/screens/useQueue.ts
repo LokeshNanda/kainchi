@@ -6,6 +6,7 @@ import { businessDate } from '../lib/businessDate';
 import {
   DEFAULT_SERVICE_MINUTES,
   estimateWaits,
+  isAway,
   minutesForEntry,
   queueFor,
   serviceMinutes,
@@ -17,8 +18,12 @@ import type { PickableService } from './QueueJoin';
 export interface LiveQueue {
   /** False until the first read from the database has finished. */
   loaded: boolean;
-  /** Staff currently working, in display order. */
+  /** Staff at work right now, in display order. Each one is a chair. */
   staff: Staff[];
+  /** Staff marked away today. They take no customers and are not a chair. */
+  away: Staff[];
+  /** Today's business date. */
+  date: string;
   waiting: QueueEntry[];
   serving: QueueEntry[];
   /** Estimated minutes until each waiting customer is called, by entry id. */
@@ -56,7 +61,7 @@ export function useQueue(salon: Salon): LiveQueue {
   const all = entries ?? [];
   const offered: Service[] = services ?? [];
   const times = serviceTimes(offered);
-  const working = staff ?? [];
+  const working = (staff ?? []).filter((s) => !isAway(s, date));
   const ids = working.map((s) => s.id);
   // Customers who picked services count for those services' time, the rest for the usual time.
   const usual = serviceMinutes(all, salon.avgServiceMinutes ?? DEFAULT_SERVICE_MINUTES);
@@ -64,6 +69,8 @@ export function useQueue(salon: Salon): LiveQueue {
   return {
     loaded: entries !== undefined && staff !== undefined && services !== undefined,
     staff: working,
+    away: (staff ?? []).filter((s) => isAway(s, date)),
+    date,
     waiting: all.filter((e) => e.status === 'waiting'),
     serving: all.filter((e) => e.status === 'serving'),
     waits: estimateWaits(all, ids, now, each),

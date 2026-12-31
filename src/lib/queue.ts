@@ -1,4 +1,4 @@
-import { db, type QueueEntry, type Salon, type Service } from '../db';
+import { db, type QueueEntry, type Salon, type Service, type Staff } from '../db';
 import { businessDate } from './businessDate';
 
 /** Used for wait estimates until the salon sets its own figure or enough customers have been timed. */
@@ -79,7 +79,7 @@ export async function joinQueue(input: JoinInput): Promise<QueueEntry> {
  * customer is no longer waiting or the staff member is already serving someone.
  */
 export async function startServing(entryId: string, staffId: string, now: Date = new Date()): Promise<boolean> {
-  return db.transaction('rw', db.queueEntries, async () => {
+  return db.transaction('rw', db.queueEntries, db.staff, async () => {
     const entry = await db.queueEntries.get(entryId);
     if (!entry || entry.status !== 'waiting') return false;
     const day = await queueFor(entry.businessDate);
@@ -90,8 +90,64 @@ export async function startServing(entryId: string, staffId: string, now: Date =
       startedAt: now.toISOString(),
       syncedAt: null,
     });
+    await clearAway(staffId);
     return true;
   });
+}
+
+/**
+ * Seats a customer who never joined the queue straight into a staff member's
+ * chair, so the chair counts as busy and the visit is timed. The bill closes
+ * it like any other visit. Returns null if that chair is already taken.
+ */
+export async function startWalkIn(input: {
+  salon: Salon;
+  staffId: string;
+  /** What to call the customer, since no name is asked for. */
+  name: string;
+  now?: Date;
+}): Promise<QueueEntry | null> {
+  const now = input.now ?? new Date();
+  const date = businessDate(now, input.salon.dayCutoffTime);
+  return db.transaction('rw', db.queueEntries, db.staff, async () => {
+    const today = await queueFor(date);
+    if (today.some((e) => e.status === 'serving' && e.staffId === input.staffId)) return null;
+    const entry: QueueEntry = {
+      id: crypto.randomUUID(),
+      salonId: input.salon.id,
+      businessDate: date,
+      token: Math.max(0, ...today.map((e) => e.token).filter((n) => n <= WEB_TOKEN_BASE)) + 1,
+      name: input.name,
+      phone: null,
+      preferredStaffId: null,
+      status: 'serving',
+      joinedAt: now.toISOString(),
+      staffId: input.staffId,
+      startedAt: now.toISOString(),
+      finishedAt: null,
+      billId: null,
+      syncedAt: null,
+    };
+    await db.queueEntries.add(entry);
+    await clearAway(input.staffId);
+    return entry;
+  });
+}
+
+/** Away means away today: the mark wears off when the business day ends. */
+export function isAway(staff: Pick<Staff, 'awayDate'>, today: string): boolean {
+  return staff.awayDate === today;
+}
+
+/** Marks a staff member away for a business day, or back (null). */
+export async function setAway(staffId: string, date: string | null): Promise<void> {
+  await db.staff.update(staffId, { awayDate: date });
+}
+
+/** Someone who takes a customer is plainly back. */
+async function clearAway(staffId: string): Promise<void> {
+  const staff = await db.staff.get(staffId);
+  if (staff?.awayDate) await db.staff.update(staffId, { awayDate: null });
 }
 
 /** Puts a called customer back in the queue, keeping their token and place. */

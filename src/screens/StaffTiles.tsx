@@ -4,7 +4,7 @@ import { ChevronRight, Languages, LockKeyhole, Users } from 'lucide-react';
 import { db, type Salon, type Staff } from '../db';
 import { currentLang, setLang } from '../i18n';
 import { businessDate } from '../lib/businessDate';
-import { queueFor } from '../lib/queue';
+import { isAway, queueFor } from '../lib/queue';
 import { Avatar, BrandMark, Screen, card } from '../ui';
 
 interface Props {
@@ -61,6 +61,11 @@ export default function StaffTiles({ salon, onPick, onOwner, onQueue }: Props) {
           >
             <Avatar name={s.name} className="h-20 w-20 text-4xl shadow-card" />
             <span className="max-w-full truncate text-lg font-semibold">{s.name}</span>
+            {isAway(s, today) && (
+              <span className="-mt-1.5 rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-semibold text-warn">
+                {t('queue.away')}
+              </span>
+            )}
           </button>
         ))}
       </div>

@@ -36,6 +36,17 @@ The owner can switch a service to "Always use my minutes" to keep their own
 figure. Timing carries on in the background and is shown beside the field.
 
 Prices show on the customer link only if the owner turns that on in Settings.
+
+A chair counts as busy only while a queue customer is being served in it, so
+two things keep the wait honest for customers who never join the queue:
+
+- **Walk-in.** A stylist taps "Start walk-in" on their entry screen (or anyone
+  taps "Walk-in" beside their name on the Queue screen) when they seat someone
+  who did not join. It needs no name, fills the chair, and the bill closes it.
+- **Away.** A stylist on a break or a day off is marked "Away", by themselves
+  or from the Queue screen. They stop counting as a chair and are not offered
+  on the customer link. The mark is for one business day, and it also clears
+  when they take a customer.
 The link never shows which services another customer picked.
 
 ## Admin and licences

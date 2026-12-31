@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
-import { Banknote, Check, ListChecks, Pencil, Phone, QrCode, X } from 'lucide-react';
+import { Banknote, Check, Coffee, Footprints, ListChecks, Pencil, Phone, QrCode, X } from 'lucide-react';
 import { db, type Bill, type PaymentMode, type Salon, type Staff } from '../db';
 import { localName } from '../i18n';
 import { createBill } from '../lib/bills';
 import { businessDate } from '../lib/businessDate';
 import { isDayClosed } from '../lib/dayClose';
 import { formatRupees, parseRupees } from '../lib/money';
-import { finishServing, learnServiceTimes, queueFor, startServing } from '../lib/queue';
+import { finishServing, isAway, learnServiceTimes, queueFor, setAway, startServing, startWalkIn } from '../lib/queue';
 import { Avatar, BackButton, Notice, inputClass } from '../ui';
 
 interface Props {
@@ -52,6 +52,9 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
   const nextUp = serving
     ? undefined
     : queue?.find((e) => e.status === 'waiting' && (e.preferredStaffId === null || e.preferredStaffId === staff.id));
+
+  // Read live: the staff prop is a copy from when they signed in.
+  const away = useLiveQuery(async () => isAway((await db.staff.get(staff.id)) ?? staff, today), [staff.id, today]) ?? false;
 
   // A customer who said what they want arrives with those services already ticked.
   const servingId = serving?.id;
@@ -143,6 +146,39 @@ export default function NewEntry({ salon, staff, onSaved, onMyDay, onExit }: Pro
               onClick={() => void startServing(nextUp.id, staff.id)}
             >
               {t('queue.take')}
+            </button>
+          </div>
+        )}
+        {queue && !serving && away && (
+          <div className="mb-3 flex items-center gap-3 rounded-2xl bg-warn-soft py-2 pl-4 pr-2 text-warn">
+            <p className="min-w-0 flex-1 text-sm font-semibold">{t('queue.awayBanner')}</p>
+            <button
+              type="button"
+              className="flex min-h-11 shrink-0 items-center rounded-full bg-brand px-4 text-sm font-semibold text-white transition active:bg-brand-deep"
+              onClick={() => void setAway(staff.id, null)}
+            >
+              {t('queue.imBack')}
+            </button>
+          </div>
+        )}
+        {queue && !serving && !away && (
+          <div className="mb-3 flex gap-2">
+            {/* A customer who never joined the queue still fills this chair. */}
+            <button
+              type="button"
+              className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-brand-soft px-4 text-sm font-semibold text-brand transition active:scale-[0.98]"
+              onClick={() => void startWalkIn({ salon, staffId: staff.id, name: t('queue.walkIn') })}
+            >
+              <Footprints aria-hidden="true" className="h-4 w-4" />
+              {t('queue.startWalkIn')}
+            </button>
+            <button
+              type="button"
+              className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-ink/6 px-4 text-sm font-semibold transition active:scale-[0.98]"
+              onClick={() => void setAway(staff.id, today)}
+            >
+              <Coffee aria-hidden="true" className="h-4 w-4" />
+              {t('queue.away')}
             </button>
           </div>
         )}

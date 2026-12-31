@@ -35,7 +35,7 @@ const SPECS: Record<SyncedTable, TableSpec> = {
     remote: 'staff',
     fields: [
       'id', 'salonId', 'name', 'pinSalt', 'pinHash', 'commissionType', 'commissionValue', 'salaryPaise',
-      'sortOrder', 'active', 'createdAt', 'isOwner',
+      'sortOrder', 'active', 'createdAt', 'isOwner', 'awayDate',
     ],
     stamped: false,
   },
@@ -77,7 +77,7 @@ const SPECS: Record<SyncedTable, TableSpec> = {
 /** Fields the app treats as "missing" and not as null. */
 const OPTIONAL_FIELDS = new Set([
   'ownerPinSalt', 'ownerPinHash', 'avgServiceMinutes', 'publicSlug', 'showPricesOnLink', 'durationMinutes',
-  'learnedMinutes', 'learnedSamples', 'serviceIds', 'fixedDuration', 'isOwner',
+  'learnedMinutes', 'learnedSamples', 'serviceIds', 'fixedDuration', 'isOwner', 'awayDate',
 ]);
 
 const PAGE = 500;

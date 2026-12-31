@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, MonitorSmartphone, Trash2, Undo2, UserPlus, Users } from 'lucide-react';
+import { Clock, Coffee, Footprints, MonitorSmartphone, Trash2, Undo2, UserPlus, Users } from 'lucide-react';
 import type { Salon } from '../db';
-import { backToWaiting, joinQueue, markLeft, roundWait, startServing } from '../lib/queue';
+import { backToWaiting, joinQueue, markLeft, roundWait, setAway, startServing, startWalkIn } from '../lib/queue';
 import { Avatar, EmptyState, Screen, SectionTitle, TopBar, btnPrimary, card } from '../ui';
 import QueueJoin from './QueueJoin';
 import { useQueue } from './useQueue';
@@ -28,8 +28,10 @@ export default function Queue({ salon, onBack, onBoard }: Props) {
   // The waiting customer whose "who is taking them" choices are open.
   const [calling, setCalling] = useState<string | null>(null);
 
-  const staffName = (id: string | null) => queue.staff.find((s) => s.id === id)?.name ?? '';
+  const everyone = [...queue.staff, ...queue.away];
+  const staffName = (id: string | null) => everyone.find((s) => s.id === id)?.name ?? '';
   const busy = new Set(queue.serving.map((e) => e.staffId));
+  const servingBy = (staffId: string) => queue.serving.find((e) => e.staffId === staffId);
 
   if (adding) {
     return (
@@ -197,6 +199,56 @@ export default function Queue({ salon, onBack, onBoard }: Props) {
           </ul>
         )}
       </section>
+
+      {everyone.length > 0 && (
+        <section className="mt-6">
+          <SectionTitle>{t('owner.staffHeading')}</SectionTitle>
+          <ul className={`${card} divide-y divide-line/70 px-4`}>
+            {everyone.map((s) => {
+              const away = queue.away.includes(s);
+              const customer = servingBy(s.id);
+              return (
+                <li key={s.id} className="flex items-center gap-3 py-3" data-testid="queue-staff">
+                  <Avatar name={s.name} className={`h-10 w-10 text-base ${away ? 'opacity-40 grayscale' : ''}`} />
+                  <div className="min-w-0 flex-1">
+                    <p className={`truncate font-semibold ${away ? 'text-faint' : ''}`}>{s.name}</p>
+                    <p className="truncate text-sm text-muted">
+                      {away
+                        ? t('queue.away')
+                        : customer
+                          ? t('queue.servingToken', { token: customer.token })
+                          : t('queue.free')}
+                    </p>
+                  </div>
+                  {/* A customer who did not join the queue still fills the chair. */}
+                  {!away && !customer && (
+                    <button
+                      type="button"
+                      aria-label={t('queue.walkInFor', { name: s.name })}
+                      className={`${pill} bg-brand-soft text-brand`}
+                      onClick={() => void startWalkIn({ salon, staffId: s.id, name: t('queue.walkIn') })}
+                    >
+                      <Footprints aria-hidden="true" className="h-4 w-4" />
+                      {t('queue.walkIn')}
+                    </button>
+                  )}
+                  {!customer && (
+                    <button
+                      type="button"
+                      aria-label={t(away ? 'queue.markBack' : 'queue.markAway', { name: s.name })}
+                      className={`${pill} ${away ? 'bg-brand text-white' : 'bg-ink/6 text-ink'}`}
+                      onClick={() => void setAway(s.id, away ? null : queue.date)}
+                    >
+                      {away ? <Undo2 aria-hidden="true" className="h-4 w-4" /> : <Coffee aria-hidden="true" className="h-4 w-4" />}
+                      {t(away ? 'queue.backAtWork' : 'queue.away')}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <button type="button" className={`${btnPrimary} sticky bottom-4 mt-6`} onClick={() => setAdding(true)}>
         <UserPlus aria-hidden="true" className="h-5 w-5 text-brass-bright" />

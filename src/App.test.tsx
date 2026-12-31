@@ -602,6 +602,45 @@ describe('queue', () => {
     expect(entries.find((e) => e.name === 'Mohan')).toMatchObject({ status: 'waiting', token: 2 });
   });
 
+  it('counts a walk-in and an away stylist in the wait, and the bill frees the chair', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+
+    // Imran seats a customer who never joined the queue.
+    await signIn(user);
+    await user.click(await screen.findByRole('button', { name: 'Start walk-in' }));
+    expect(await screen.findByText('#1 Walk-in')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start walk-in' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Exit/ }));
+
+    await user.click(await screen.findByRole('button', { name: 'Queue' }));
+    expect(within(await screen.findByTestId('queue-serving')).getByText('Walk-in')).toBeInTheDocument();
+    // Sameer's chair is still free, so a newcomer would not wait.
+    expect(screen.getByTestId('queue-new-wait')).toHaveTextContent('No wait');
+    expect(screen.queryByRole('button', { name: 'Walk-in for Imran' })).not.toBeInTheDocument();
+
+    // With Sameer away, the only chair is Imran's and it is busy.
+    await user.click(screen.getByRole('button', { name: 'Mark Sameer away' }));
+    await waitFor(() => expect(screen.getByTestId('queue-new-wait')).toHaveTextContent('About 20 min'));
+    expect(screen.queryByRole('button', { name: 'Walk-in for Sameer' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+
+    // The bill closes the walk-in like any queue customer.
+    await recordHaircut(user);
+    const bill = (await db.bills.toArray())[0];
+    expect((await db.queueEntries.toArray())[0]).toMatchObject({ name: 'Walk-in', status: 'done', billId: bill.id });
+
+    // Sameer sees he is marked away, and comes back with one tap.
+    await user.click(await screen.findByRole('button', { name: /Sameer/ }));
+    for (const digit of '5678') await user.click(screen.getByRole('button', { name: digit }));
+    expect(await screen.findByText(/You are marked away/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'I am back' }));
+    expect(await screen.findByRole('button', { name: 'Start walk-in' })).toBeInTheDocument();
+    const sameer = (await db.staff.toArray()).find((s) => s.name === 'Sameer')!;
+    expect(sameer.awayDate ?? null).toBeNull();
+  });
+
   it('lets a customer say what they want, shows it in the queue, and ticks it on the bill', async () => {
     const user = userEvent.setup();
     render(<App />);
