@@ -15,6 +15,7 @@ import CorrectEntry from './screens/CorrectEntry';
 import CloseDay from './screens/CloseDay';
 import Settings from './screens/Settings';
 import PickStaff from './screens/PickStaff';
+import Reports from './screens/Reports';
 
 type View =
   | { name: 'tiles' }
@@ -27,6 +28,7 @@ type View =
   | { name: 'correct'; bill: Bill; date: string }
   | { name: 'close'; date: string }
   | { name: 'settings' }
+  | { name: 'reports' }
   | { name: 'ownerPick' }
   | { name: 'ownerEntry'; staff: Staff };
 
@@ -124,6 +126,7 @@ export default function App() {
           onNewEntry={() => setView({ name: 'ownerPick' })}
           onCloseDay={() => setView({ name: 'close', date: view.date })}
           onSettings={() => setView({ name: 'settings' })}
+          onReports={() => setView({ name: 'reports' })}
           onExit={() => setView({ name: 'tiles' })}
         />
       );
@@ -135,6 +138,8 @@ export default function App() {
       return <CloseDay salon={salon} date={view.date} onDone={() => setView({ name: 'owner', date: view.date })} />;
     case 'settings':
       return <Settings salon={salon} onBack={() => setView({ name: 'owner', date: today() })} />;
+    case 'reports':
+      return <Reports salon={salon} onBack={() => setView({ name: 'owner', date: today() })} />;
     case 'ownerPick':
       return (
         <PickStaff

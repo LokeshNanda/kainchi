@@ -17,6 +17,7 @@ interface Props {
   onNewEntry: () => void;
   onCloseDay: () => void;
   onSettings: () => void;
+  onReports: () => void;
   onExit: () => void;
 }
 
@@ -165,6 +166,14 @@ export default function OwnerToday(props: Props) {
           </div>
         )
       )}
+
+      <button
+        type="button"
+        className="mb-5 w-full rounded-xl bg-white py-3 font-semibold text-teal-800 shadow-sm"
+        onClick={props.onReports}
+      >
+        {t('owner.reports')} ›
+      </button>
 
       <h2 className="mb-2 text-lg font-semibold">{t('owner.staffHeading')}</h2>
       <ul className="mb-5 space-y-2">

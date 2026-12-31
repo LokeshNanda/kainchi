@@ -28,3 +28,15 @@ export function toLocalDate(date: string): Date {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y, m - 1, d);
 }
+
+/** Every date from `from` to `to` inclusive, as "YYYY-MM-DD". */
+export function datesBetween(from: string, to: string): string[] {
+  const dates: string[] = [];
+  for (let d = from; d <= to; d = shiftDate(d, 1)) dates.push(d);
+  return dates;
+}
+
+/** The first day of the month that `date` falls in. */
+export function monthStart(date: string): string {
+  return date.slice(0, 8) + '01';
+}

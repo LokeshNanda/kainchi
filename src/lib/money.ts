@@ -1,9 +1,12 @@
 // All amounts are stored as whole paise.
 
-/** "₹100" for whole rupees, "₹100.50" otherwise. */
+/** "₹100" for whole rupees, "₹100.50" otherwise, with Indian digit grouping ("₹1,20,000"). */
 export function formatRupees(paise: number): string {
   const rupees = paise / 100;
-  return '₹' + (Number.isInteger(rupees) ? rupees.toString() : rupees.toFixed(2));
+  const decimals = Number.isInteger(rupees) ? 0 : 2;
+  return (
+    '₹' + rupees.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+  );
 }
 
 /** Parses a rupee amount typed by a person. Returns null if it is not a valid, non-negative amount. */

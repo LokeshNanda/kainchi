@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import './i18n';
 import App from './App';
@@ -459,5 +459,37 @@ describe('settings', () => {
     expect(await screen.findByText('Shave')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
     expect(screen.queryByText('Tap the services done')).not.toBeInTheDocument();
+  });
+});
+
+describe('reports', () => {
+  it('shows income and commission per staff member, and shares the commission as text', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<App />);
+    await runSetup(user);
+    await recordHaircut(user);
+    await openOwner(user);
+    await user.click(await screen.findByRole('button', { name: /Reports/ }));
+
+    await waitFor(() => expect(screen.getByTestId('report-total')).toHaveTextContent('₹100'));
+    const rows = screen.getAllByTestId('report-staff');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText('Imran')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('1 customer')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('₹40')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Sameer')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('0 customers')).toBeInTheDocument();
+    // Seven day rows for the default range, with today carrying the income.
+    expect(screen.getAllByLabelText(/: ₹/)).toHaveLength(7);
+    expect(screen.getByText('1 time')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Share commission' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const text = writeText.mock.calls[0][0] as string;
+    expect(text).toContain('Raj Salon');
+    expect(text).toContain('Imran: 1 customer, Billed ₹100, Commission ₹40');
+    expect(text).toContain('Sameer: 0 customers, Billed ₹0, Commission ₹0');
   });
 });

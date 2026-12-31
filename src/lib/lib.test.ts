@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BillItem } from '../db';
-import { businessDate } from './businessDate';
+import { businessDate, datesBetween, monthStart } from './businessDate';
+import { buildReport } from './reports';
+import type { Bill, Staff } from '../db';
 import { commissionPaise, ruleFor, scaleToTotal, sumCommission, sumPrice } from './commission';
 import { formatRupees, parseRupees } from './money';
 import { hashPin } from './pin';
@@ -95,6 +97,7 @@ describe('money', () => {
     expect(formatRupees(10000)).toBe('₹100');
     expect(formatRupees(10050)).toBe('₹100.50');
     expect(formatRupees(0)).toBe('₹0');
+    expect(formatRupees(12345600)).toBe('₹1,23,456');
   });
 
   it('parses typed rupee amounts', () => {
@@ -117,5 +120,100 @@ describe('hashPin', () => {
     expect(await hashPin('1234', 'salt-a')).toBe(a);
     expect(await hashPin('1235', 'salt-a')).not.toBe(a);
     expect(await hashPin('1234', 'salt-b')).not.toBe(a);
+  });
+});
+
+describe('date ranges', () => {
+  it('lists every date in a range, across a month end', () => {
+    expect(datesBetween('2026-12-30', '2027-01-02')).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+    expect(datesBetween('2026-12-31', '2026-12-31')).toEqual(['2026-12-31']);
+  });
+
+  it('finds the start of the month', () => {
+    expect(monthStart('2026-12-31')).toBe('2026-12-01');
+  });
+});
+
+describe('buildReport', () => {
+  const person = (id: string, active = true): Staff => ({
+    id,
+    salonId: 'salon',
+    name: id,
+    pinSalt: '',
+    pinHash: '',
+    commissionType: 'percent',
+    commissionValue: 4000,
+    salaryPaise: 0,
+    sortOrder: 0,
+    active,
+    createdAt: '',
+  });
+  const bill = (over: Partial<Bill>): Bill => ({
+    id: crypto.randomUUID(),
+    salonId: 'salon',
+    staffId: 'imran',
+    deviceId: 'd',
+    businessDate: '2026-12-30',
+    createdAt: '',
+    syncedAt: null,
+    paymentMode: 'cash',
+    totalPaise: 10000,
+    commissionPaise: 4000,
+    priceOverridden: false,
+    customerPhone: null,
+    status: 'active',
+    replacesBillId: null,
+    cancelledBy: null,
+    cancelReason: null,
+    cancelledAt: null,
+    items: [
+      {
+        id: 'i',
+        serviceId: 'haircut',
+        serviceName: 'Haircut',
+        serviceNameHi: '',
+        pricePaise: 10000,
+        commissionType: 'percent',
+        commissionValue: 4000,
+        commissionPaise: 4000,
+      },
+    ],
+    ...over,
+  });
+
+  const staff = [person('imran'), person('sameer'), person('gone', false)];
+  const report = buildReport(
+    [
+      bill({}),
+      bill({ paymentMode: 'upi', businessDate: '2026-12-31', staffId: 'sameer', totalPaise: 5000, commissionPaise: 2000 }),
+      bill({ status: 'cancelled' }),
+      bill({ businessDate: '2026-12-25' }),
+    ],
+    staff,
+    '2026-12-29',
+    '2026-12-31',
+  );
+
+  it('totals only active bills inside the range', () => {
+    expect(report).toMatchObject({ totalPaise: 15000, cashPaise: 10000, upiPaise: 5000, customers: 2 });
+  });
+
+  it('has a row for every day, including days with nothing', () => {
+    expect(report.byDay).toEqual([
+      { date: '2026-12-29', totalPaise: 0, customers: 0 },
+      { date: '2026-12-30', totalPaise: 10000, customers: 1 },
+      { date: '2026-12-31', totalPaise: 5000, customers: 1 },
+    ]);
+  });
+
+  it('lists staff by billing, leaving out former staff with no entries', () => {
+    expect(report.byStaff.map((r) => [r.name, r.customers, r.billedPaise, r.commissionPaise])).toEqual([
+      ['imran', 1, 10000, 4000],
+      ['sameer', 1, 5000, 2000],
+    ]);
+  });
+
+  it('counts services', () => {
+    expect(report.byService).toEqual([{ serviceId: 'haircut', name: 'Haircut', nameHi: '', count: 2, totalPaise: 20000 }]);
   });
 });
