@@ -68,8 +68,10 @@ To use the app yourself, add a salon for your own email first.
 
 ## Sign-in emails
 
-Owners sign in with a code sent to their email. Three one-time settings in
-Supabase, under Authentication:
+Owners sign in with a code sent to their email. The full walkthrough, with
+the Resend setup and a troubleshooting table, is in
+[docs/email-setup.md](docs/email-setup.md). In short, three one-time settings
+in Supabase, under Authentication:
 
 1. **Email sender**: Supabase's built-in sender allows only a few emails an
    hour. Turn on custom SMTP with a service such as Resend, then raise the
