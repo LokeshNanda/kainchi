@@ -43,6 +43,18 @@ describe('ruleFor', () => {
       value: 0,
     });
   });
+
+  it('pays the owner no commission, even on a service with its own rate', () => {
+    const owner = { ...staff, isOwner: true };
+    expect(ruleFor(owner, { commissionTypeOverride: null, commissionValueOverride: null })).toEqual({
+      type: 'none',
+      value: 0,
+    });
+    expect(ruleFor(owner, { commissionTypeOverride: 'fixed_per_service', commissionValueOverride: 5000 })).toEqual({
+      type: 'none',
+      value: 0,
+    });
+  });
 });
 
 describe('scaleToTotal', () => {
@@ -210,6 +222,14 @@ describe('buildReport', () => {
     expect(report.byStaff.map((r) => [r.name, r.customers, r.billedPaise, r.commissionPaise])).toEqual([
       ['imran', 1, 10000, 4000],
       ['sameer', 1, 5000, 2000],
+    ]);
+  });
+
+  it('marks the owner row so screens can leave commission out', () => {
+    const withOwner = buildReport([bill({ staffId: 'raj', commissionPaise: 0 })], [{ ...person('raj'), isOwner: true }, person('imran')], '2026-12-30', '2026-12-30');
+    expect(withOwner.byStaff.map((r) => [r.name, r.isOwner, r.billedPaise])).toEqual([
+      ['raj', true, 10000],
+      ['imran', false, 0],
     ]);
   });
 

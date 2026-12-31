@@ -7,11 +7,15 @@ export interface CommissionRule {
   value: number;
 }
 
-/** A service's own rule replaces the staff member's default when it has one. */
+/**
+ * A service's own rule replaces the staff member's default when it has one.
+ * The owner never earns commission, whatever the service says.
+ */
 export function ruleFor(
-  staff: Pick<Staff, 'commissionType' | 'commissionValue'>,
+  staff: Pick<Staff, 'commissionType' | 'commissionValue' | 'isOwner'>,
   service: Pick<Service, 'commissionTypeOverride' | 'commissionValueOverride'>,
 ): CommissionRule {
+  if (staff.isOwner) return { type: 'none', value: 0 };
   if (service.commissionTypeOverride !== null) {
     return { type: service.commissionTypeOverride, value: service.commissionValueOverride ?? 0 };
   }

@@ -15,6 +15,8 @@ export interface StaffRow {
   commissionPaise: number;
   /** Monthly salary on record. Shown for reference, not prorated to the period. */
   salaryPaise: number;
+  /** The owner's own work. Counts toward income, earns no commission. */
+  isOwner: boolean;
 }
 
 export interface ServiceRow {
@@ -46,7 +48,15 @@ export function buildReport(bills: Bill[], staff: Staff[], from: string, to: str
   const staffRows = new Map<string, StaffRow>(
     staff.map((s) => [
       s.id,
-      { staffId: s.id, name: s.name, customers: 0, billedPaise: 0, commissionPaise: 0, salaryPaise: s.salaryPaise },
+      {
+        staffId: s.id,
+        name: s.name,
+        customers: 0,
+        billedPaise: 0,
+        commissionPaise: 0,
+        salaryPaise: s.salaryPaise,
+        isOwner: s.isOwner === true,
+      },
     ]),
   );
   const services = new Map<string, ServiceRow>();

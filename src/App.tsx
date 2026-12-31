@@ -99,7 +99,12 @@ export default function App() {
           title={view.staff.name}
           avatarName={view.staff.name}
           subtitle={t('pin.enter')}
-          verify={async (pin) => (await hashPin(pin, view.staff.pinSalt)) === view.staff.pinHash}
+          // The owner's own tile opens with the owner PIN, so they have one PIN to remember.
+          verify={async (pin) =>
+            view.staff.isOwner
+              ? verifyOwnerPin(salon, pin)
+              : (await hashPin(pin, view.staff.pinSalt)) === view.staff.pinHash
+          }
           // When only the owner enters bills, staff sign in to look at their own day.
           onSuccess={() =>
             setView(ownerOnly ? { name: 'myday', staff: view.staff } : { name: 'entry', staff: view.staff })

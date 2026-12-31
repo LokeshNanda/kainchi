@@ -8,6 +8,7 @@ import { commissionInputText, parseCommissionInput } from '../lib/commission';
 import { formatRupees, parseRupees } from '../lib/money';
 import { hashPin, isValidPin, newSalt } from '../lib/pin';
 import { DEFAULT_SERVICE_MINUTES, MIN_LEARN_SAMPLES } from '../lib/queue';
+import { ownerStaffRow } from '../lib/staff';
 import Online from './Online';
 import { Avatar, ErrorNote, Field, Notice, Screen, Toggle, TopBar, btnPrimary, card, chip, inputClass, segment, segmentTrack } from '../ui';
 
@@ -24,7 +25,8 @@ export default function Settings({ salon, onBack }: Props) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>('services');
   const [editService, setEditService] = useState<Service | 'new' | null>(null);
-  const [editStaff, setEditStaff] = useState<Staff | 'new' | null>(null);
+  // 'owner' adds the owner's own row, for an owner who also serves customers.
+  const [editStaff, setEditStaff] = useState<Staff | 'new' | 'owner' | null>(null);
 
   const services = useLiveQuery(() => db.services.where('salonId').equals(salon.id).sortBy('sortOrder'), [salon.id]);
   const staff = useLiveQuery(() => db.staff.where('salonId').equals(salon.id).sortBy('sortOrder'), [salon.id]);
@@ -43,7 +45,8 @@ export default function Settings({ salon, onBack }: Props) {
     return (
       <StaffForm
         salon={salon}
-        staff={editStaff === 'new' ? null : editStaff}
+        staff={typeof editStaff === 'string' ? null : editStaff}
+        asOwner={editStaff === 'owner'}
         nextSortOrder={staff?.length ?? 0}
         onDone={() => setEditStaff(null)}
       />
@@ -110,7 +113,11 @@ export default function Settings({ salon, onBack }: Props) {
                     {s.name}
                   </span>
                   <span className="text-sm text-muted">
-                    {s.active ? commissionSummary(t, s.commissionType, s.commissionValue) : t('settings.notWorking')}
+                    {!s.active
+                      ? t('settings.notWorking')
+                      : s.isOwner
+                        ? t('counter.owner')
+                        : commissionSummary(t, s.commissionType, s.commissionValue)}
                   </span>
                   <ChevronRight aria-hidden="true" className="h-5 w-5 text-faint" />
                 </button>
@@ -118,6 +125,9 @@ export default function Settings({ salon, onBack }: Props) {
             ))}
           </ul>
           <AddButton label={t('settings.addStaff')} onClick={() => setEditStaff('new')} />
+          {staff && !staff.some((s) => s.isOwner) && (
+            <AddButton label={t('settings.addOwner')} onClick={() => setEditStaff('owner')} />
+          )}
         </>
       )}
 
@@ -294,9 +304,18 @@ function ServiceForm(props: { salon: Salon; service: Service | null; nextSortOrd
   );
 }
 
-function StaffForm(props: { salon: Salon; staff: Staff | null; nextSortOrder: number; onDone: () => void }) {
+function StaffForm(props: {
+  salon: Salon;
+  staff: Staff | null;
+  /** The new row is the owner's own. */
+  asOwner?: boolean;
+  nextSortOrder: number;
+  onDone: () => void;
+}) {
   const { t } = useTranslation();
   const { staff, salon } = props;
+  // The owner's row has a name and an on/off switch. No commission, salary or PIN of its own.
+  const isOwner = staff ? staff.isOwner === true : props.asOwner === true;
   // A new staff member starts on the salon's default commission.
   const startType = staff?.commissionType ?? salon.defaultCommissionType;
   const startValue = staff?.commissionValue ?? salon.defaultCommissionValue;
@@ -311,6 +330,11 @@ function StaffForm(props: { salon: Salon; staff: Staff | null; nextSortOrder: nu
   async function save() {
     if (type === 'inherit') return;
     if (!name.trim()) return setError(t('settings.errName'));
+    if (isOwner) {
+      if (staff) await db.staff.update(staff.id, { name: name.trim(), active });
+      else await db.staff.add(ownerStaffRow(salon.id, name.trim(), props.nextSortOrder, new Date().toISOString()));
+      return props.onDone();
+    }
     const commissionValue = parseCommissionInput(type, value);
     if (commissionValue === null) return setError(t('settings.errCommission'));
     const salaryPaise = salary.trim() === '' ? 0 : parseRupees(salary);
@@ -336,25 +360,43 @@ function StaffForm(props: { salon: Salon; staff: Staff | null; nextSortOrder: nu
   }
 
   return (
-    <Page title={staff ? staff.name : t('settings.addStaff')} onBack={props.onDone}>
+    <Page title={staff ? staff.name : isOwner ? t('settings.addOwner') : t('settings.addStaff')} onBack={props.onDone}>
       <div className="space-y-4">
-        <Field label={t('setup.staffName')}>
+        <Field
+          label={isOwner ? t('setup.ownerName') : t('setup.staffName')}
+          hint={isOwner ? t('setup.ownerWorksHint') : undefined}
+        >
           <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <CommissionFields type={type} value={value} allowInherit={false} onType={setType} onValue={setValue} />
-        <Field label={t('settings.salary')}>
-          <input className={inputClass} inputMode="decimal" value={salary} onChange={(e) => setSalary(e.target.value)} />
-        </Field>
-        <Field label={staff ? t('settings.newPin') : t('setup.pin')}>
-          <input
-            className={inputClass}
-            inputMode="numeric"
-            maxLength={4}
-            value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+        {!isOwner && (
+          <>
+            <CommissionFields type={type} value={value} allowInherit={false} onType={setType} onValue={setValue} />
+            <Field label={t('settings.salary')}>
+              <input
+                className={inputClass}
+                inputMode="decimal"
+                value={salary}
+                onChange={(e) => setSalary(e.target.value)}
+              />
+            </Field>
+            <Field label={staff ? t('settings.newPin') : t('setup.pin')}>
+              <input
+                className={inputClass}
+                inputMode="numeric"
+                maxLength={4}
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+              />
+            </Field>
+          </>
+        )}
+        {staff && (
+          <Toggle
+            label={isOwner ? t('setup.ownerWorks') : t('settings.working')}
+            checked={active}
+            onChange={setActive}
           />
-        </Field>
-        {staff && <Toggle label={t('settings.working')} checked={active} onChange={setActive} />}
+        )}
         <ErrorNote text={error} />
         <button type="button" className={btnPrimary} onClick={() => void save()}>
           {t('settings.save')}

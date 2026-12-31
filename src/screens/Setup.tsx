@@ -7,6 +7,7 @@ import { parseCommissionInput } from '../lib/commission';
 import { parseRupees } from '../lib/money';
 import { hashPin, isValidPin, newSalt } from '../lib/pin';
 import { PRESET_SERVICES } from '../lib/presets';
+import { ownerStaffRow } from '../lib/staff';
 import { Avatar, BrandMark, ErrorNote, Field, Screen, Toggle, btnDark, btnPrimary, btnQuiet, card, chip, inputClass } from '../ui';
 
 interface DraftService {
@@ -49,6 +50,8 @@ export default function Setup({ initialName = '' }: { initialName?: string }) {
   const [staff, setStaff] = useState<DraftStaff[]>([]);
   const [staffName, setStaffName] = useState('');
   const [staffPin, setStaffPin] = useState('');
+  const [ownerWorks, setOwnerWorks] = useState(false);
+  const [ownerName, setOwnerName] = useState('');
 
   const chosenServices = services.filter((s) => s.on);
 
@@ -72,7 +75,9 @@ export default function Setup({ initialName = '' }: { initialName?: string }) {
     if (current === 3 && parseCommissionInput(payType, payValue) === null) {
       return payType === 'percent' ? t('setup.errPercent') : t('setup.errFixed');
     }
-    if (current === 4 && staff.length === 0) return t('setup.errNoStaff');
+    if (current === 4 && ownerWorks && !ownerName.trim()) return t('setup.errOwnerName');
+    // An owner who works alone needs no staff.
+    if (current === 4 && staff.length === 0 && !ownerWorks) return t('setup.errNoStaff');
     return null;
   }
 
@@ -139,12 +144,14 @@ export default function Setup({ initialName = '' }: { initialName?: string }) {
           commissionType: payType,
           commissionValue,
           salaryPaise: 0,
-          sortOrder: i,
+          // The owner's tile, when there is one, comes first.
+          sortOrder: ownerWorks ? i + 1 : i,
           active: true,
           createdAt: now,
         };
       }),
     );
+    if (ownerWorks) staffRows.unshift(ownerStaffRow(salon.id, ownerName.trim(), 0, now));
 
     await db.transaction('rw', db.salon, db.services, db.staff, async () => {
       await db.services.bulkAdd(serviceRows);
@@ -348,6 +355,14 @@ export default function Setup({ initialName = '' }: { initialName?: string }) {
             <div className="px-1">
               <h2 className="text-lg font-semibold">{t('setup.staffTitle')}</h2>
               <p className="text-muted">{t('setup.staffHint')}</p>
+            </div>
+            <div className="space-y-3">
+              <Toggle label={t('setup.ownerWorks')} checked={ownerWorks} onChange={setOwnerWorks} />
+              {ownerWorks && (
+                <Field label={t('setup.ownerName')} hint={t('setup.ownerWorksHint')}>
+                  <input className={inputClass} value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
+                </Field>
+              )}
             </div>
             {staff.length > 0 && (
               <ul className={`${card} divide-y divide-line/70 px-4`}>

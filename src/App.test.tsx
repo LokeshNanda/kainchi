@@ -494,6 +494,73 @@ describe('reports', () => {
   });
 });
 
+describe('an owner who also serves customers', () => {
+  it('works alone with no staff, bills with the owner PIN, and earns no commission', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<App />);
+    await user.type(await screen.findByLabelText('Salon name'), 'Raj Salon');
+    await user.type(screen.getByLabelText(/Owner PIN/), '0000');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.type(screen.getByLabelText('Percent of each bill'), '40');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // No staff and no owner at the chair is refused. The owner alone is enough.
+    await user.click(screen.getByRole('button', { name: 'Start using Kainchi' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Add at least one staff member/);
+    await user.click(screen.getByLabelText('I also serve customers'));
+    await user.type(screen.getByLabelText(/Your name/), 'Raj');
+    await user.click(screen.getByRole('button', { name: 'Start using Kainchi' }));
+
+    await screen.findByText('Who are you?', {}, { timeout: 4000 });
+    const raj = (await db.staff.toArray())[0];
+    expect(raj).toMatchObject({ name: 'Raj', isOwner: true, commissionType: 'none' });
+    // A service with its own rate must still pay the owner nothing.
+    const facial = (await db.services.toArray()).find((s) => s.name === 'Facial')!;
+    await db.services.update(facial.id, { commissionTypeOverride: 'fixed_per_service', commissionValueOverride: 5000 });
+
+    await user.click(await screen.findByRole('button', { name: 'Raj' }));
+    for (const digit of '0000') await user.click(screen.getByRole('button', { name: digit }));
+    await user.click(await screen.findByRole('button', { name: 'Facial ₹300' }));
+    await user.click(screen.getByRole('button', { name: 'UPI' }));
+    await waitFor(async () => expect(await db.bills.count()).toBe(1));
+    expect((await db.bills.toArray())[0]).toMatchObject({ staffId: raj.id, totalPaise: 30000, commissionPaise: 0 });
+
+    await openOwner(user);
+    await user.click(await screen.findByRole('button', { name: /Reports/ }));
+    await waitFor(() => expect(screen.getByTestId('report-total')).toHaveTextContent('₹300'));
+    const row = screen.getByTestId('report-staff');
+    expect(within(row).getByText('Owner')).toBeInTheDocument();
+    expect(within(row).queryByText('Commission')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Share commission' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0][0] as string).not.toContain('Raj:');
+  });
+
+  it('can be added later from Settings, once', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await runSetup(user);
+    await openOwner(user);
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
+    await user.click(await screen.findByRole('tab', { name: 'Staff' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Add yourself (owner)' }));
+    expect(screen.queryByLabelText('Commission')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('4-digit PIN')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Your name/), 'Raj');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('button', { name: /Raj/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add yourself (owner)' })).not.toBeInTheDocument();
+    const raj = (await db.staff.toArray()).find((s) => s.name === 'Raj')!;
+    expect(raj).toMatchObject({ isOwner: true, commissionType: 'none', commissionValue: 0, active: true });
+  });
+});
+
 describe('queue', () => {
   it('adds walk-ins, calls one to a chair, and the bill finishes that customer', async () => {
     const user = userEvent.setup();

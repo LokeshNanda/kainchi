@@ -130,6 +130,7 @@ The data model below leaves room for the Phase 2 and 3 items.
 - A **device** is enrolled into a salon once, by the owner (scan a QR code or open a link from the owner's phone). After that it shows the counter screen.
 - The shared counter phone and a staff member's own phone are the same thing to the system: an enrolled device where staff identify by PIN.
 - In "owner only" mode, enrolled devices can view but not add.
+- **An owner who also serves customers** turns on "I also serve customers" in setup, or adds themselves later in Settings, Staff. They get a staff row marked `is_owner` (at most one per salon), so their work is billed, queued and reported like anyone else's. Their name tile opens with the owner PIN, they earn no commission even on a service with its own rate, and they are left out of the commission share. An owner working alone needs no other staff.
 - PINs are checked on the device so they work offline. This is light security, enough to stop staff entering under each other's names. It is not protection against a determined attacker.
 
 ## 4. Screens

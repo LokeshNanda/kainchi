@@ -60,7 +60,10 @@ export default function Reports({ salon, onBack }: Props) {
       salon.name,
       rangeLabel,
       '',
-      ...report.byStaff.map(
+      // The owner's own work earns no commission, so it has no place in what staff are sent.
+      ...report.byStaff
+        .filter((row) => !row.isOwner)
+        .map(
         (row) =>
           `${row.name}: ${t('reports.customersCount', { count: row.customers })}, ` +
           `${t('reports.billed')} ${formatRupees(row.billedPaise)}, ` +
@@ -158,19 +161,26 @@ export default function Reports({ salon, onBack }: Props) {
                   <div className="flex items-center gap-3">
                     <Avatar name={row.name} />
                     <p className="min-w-0 flex-1 truncate text-lg font-semibold">{row.name}</p>
+                    {row.isOwner && (
+                      <p className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand">
+                        {t('counter.owner')}
+                      </p>
+                    )}
                     <p className="rounded-full bg-ink/6 px-2.5 py-1 text-xs font-semibold text-muted">
                       {t('reports.customersCount', { count: row.customers })}
                     </p>
                   </div>
-                  <dl className="mt-3 grid grid-cols-2 gap-2">
+                  <dl className={`mt-3 grid gap-2 ${row.isOwner ? '' : 'grid-cols-2'}`}>
                     <div className="rounded-2xl bg-canvas px-3 py-2.5">
                       <dt className="text-xs font-medium text-muted">{t('reports.billed')}</dt>
                       <dd className="text-xl font-semibold tabular-nums">{formatRupees(row.billedPaise)}</dd>
                     </div>
-                    <div className="rounded-2xl bg-brass-soft px-3 py-2.5">
-                      <dt className="text-xs font-medium text-brass">{t('owner.commission')}</dt>
-                      <dd className="text-xl font-semibold tabular-nums">{formatRupees(row.commissionPaise)}</dd>
-                    </div>
+                    {!row.isOwner && (
+                      <div className="rounded-2xl bg-brass-soft px-3 py-2.5">
+                        <dt className="text-xs font-medium text-brass">{t('owner.commission')}</dt>
+                        <dd className="text-xl font-semibold tabular-nums">{formatRupees(row.commissionPaise)}</dd>
+                      </div>
+                    )}
                   </dl>
                   {row.salaryPaise > 0 && (
                     <p className="mt-2 px-1 text-sm text-muted">

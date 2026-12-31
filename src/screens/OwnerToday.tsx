@@ -278,7 +278,10 @@ export default function OwnerToday(props: Props) {
                   <span className="text-lg font-semibold tabular-nums">{formatRupees(row.billed)}</span>
                 </div>
                 <p className="text-sm text-muted">
-                  {t('owner.customers')}: {row.customers} · {t('owner.commission')}: {formatRupees(row.commission)}
+                  {t('owner.customers')}: {row.customers} ·{' '}
+                  {row.staff.isOwner
+                    ? t('counter.owner')
+                    : `${t('owner.commission')}: ${formatRupees(row.commission)}`}
                 </p>
               </div>
             </div>

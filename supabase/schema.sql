@@ -118,6 +118,7 @@ alter table public.services add column if not exists learned_minutes integer;
 alter table public.services add column if not exists learned_samples integer;
 alter table public.services add column if not exists fixed_duration boolean;
 alter table public.queue_entries add column if not exists service_ids jsonb;
+alter table public.staff add column if not exists is_owner boolean;
 
 create index if not exists staff_sync on public.staff (salon_id, updated_at);
 create index if not exists services_sync on public.services (salon_id, updated_at);

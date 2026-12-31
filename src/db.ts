@@ -54,6 +54,12 @@ export interface Staff extends SyncMeta {
   salaryPaise: number;
   sortOrder: number;
   active: boolean;
+  /**
+   * This row is the owner, who also serves customers. At most one per salon.
+   * The owner earns no commission, signs in with the owner PIN (pinSalt and
+   * pinHash are empty and never read), and is left out of the commission share.
+   */
+  isOwner?: boolean;
   createdAt: string;
 }
 
